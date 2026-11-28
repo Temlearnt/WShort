@@ -1,0 +1,18 @@
+[package]
+name = "wshort-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "wshort"
+path = "src/main.rs"
+
+[dependencies]
+wshort-domain = { path = "../wshort-domain" }
+wshort-shortcut = { path = "../wshort-shortcut" }
+wshort-config = { path = "../wshort-config" }
+
+[lints]
+workspace = true

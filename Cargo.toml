@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/wshort-app",
+  "crates/wshort-domain",
+  "crates/wshort-core",
+  "crates/wshort-shortcut",
+  "crates/wshort-config",
+  "crates/wshort-plugin",
+  "crates/wshort-runtime",
+  "crates/wshort-api",
+  "crates/wshort-word-com",
+  "crates/wshort-word-mock",
+  "crates/wshort-input-win",
+  "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.79"
+license = "MIT OR Apache-2.0"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

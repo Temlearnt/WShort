@@ -1,0 +1,92 @@
+# CONTRIBUTING
+
+## Struktur repository (target)
+
+```
+wshort/
+├─ Cargo.toml                     # workspace
+├─ crates/
+│  ├─ wshort-app/                 # composition root
+│  ├─ wshort-core/                # use cases
+│  ├─ wshort-domain/              # pure logic
+│  ├─ wshort-input-win/           # hook + context
+│  ├─ wshort-word-com/            # COM adapter
+│  ├─ wshort-word-mock/           # test adapter
+│  ├─ wshort-runtime/             # deno_core
+│  ├─ wshort-plugin/
+│  ├─ wshort-config/
+│  └─ wshort-api/
+├─ apps/
+│  ├─ desktop/                    # Tauri + React
+│  ├─ addin/                      # Office.js
+│  └─ web/                        # registry + docs
+├─ packages/
+│  └─ sdk/                        # SDK JS/TS
+├─ api/schema/                    # JSON Schema (sumber kontrak)
+├─ data/                          # word-defaults, field-aliases
+├─ tests/fixtures/docs/           # dokumen uji
+├─ docs/                          # dokumen ini + ADR
+└─ xtask/                         # build snapshot, codegen, bench
+```
+
+## Aturan kode Rust
+
+1. **Tanpa `unwrap`/`expect`/`panic!`** di jalur produksi:
+   `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]` per crate.
+2. `unsafe` hanya di `wshort-input-win` dan `wshort-word-com`, wajib `// SAFETY:` + review dua orang.
+3. Error: `thiserror` untuk library, `anyhow` hanya di binary/CLI. Setiap error domain punya
+   kode `WSH-*` stabil.
+4. Tipe yang menyeberang batas (`serde`) wajib punya golden JSON di `tests/golden/`.
+5. `#[serde(deny_unknown_fields)]` hanya untuk config & manifest.
+6. Jangan menambah dependency tanpa ADR singkat (ukuran binary & lisensi).
+
+## Aturan TypeScript
+
+1. `strict: true`, tanpa `any` di kode aplikasi (`unknown` + narrowing).
+2. Tipe lintas batas **tidak** ditulis tangan dua kali: generate dari schema/`ts-rs`.
+3. Tidak ada logika bisnis di komponen React; semua lewat SDK.
+4. Semua string UI lewat catalog i18n.
+
+## Commit & PR
+
+- Format: `type(scope): ringkasan` (`feat`, `fix`, `refactor`, `test`, `docs`, `perf`, `chore`).
+- Satu PR = satu perubahan yang bisa dijelaskan dalam satu kalimat.
+- PR wajib menyertakan: apa yang berubah, kenapa, cara menguji, dan risiko.
+- Perubahan pada algoritma wajib menyertakan test properti baru.
+- Perubahan pada kontrak (schema) wajib bump versi + update golden + changelog.
+
+## Gate CI
+
+| Gate | Perintah | Wajib |
+|---|---|---|
+| Format | `cargo fmt --check` | Ya |
+| Lint | `cargo clippy -- -D warnings` | Ya |
+| Test unit | `cargo test --workspace` | Ya |
+| Test TS | `pnpm test` | Ya |
+| Kontrak | `cargo test -p wshort-api --test contract` | Ya |
+| Audit | `cargo deny check` | Ya |
+| Bench (regresi) | `cargo bench -- --baseline` | M5+ |
+| Windows integration | self-hosted runner + Word | M6+ |
+
+## Proses ADR
+
+1. Setiap keputusan yang mengubah arsitektur/kontrak butuh ADR.
+2. Format: Context → Decision → Alternatives → Consequences → Status.
+3. Status: `Proposed` → `Accepted` / `Rejected` / `Superseded`.
+4. ADR tidak dihapus; yang salah ditandai `Superseded by ADR-XXXX`.
+
+## Definisi "selesai"
+
+Sebuah task selesai bila:
+1. Kode + test ada dan hijau.
+2. Error path diuji (bukan hanya happy path).
+3. Log & metrik tersedia untuk didiagnosis.
+4. Dokumentasi diperbarui (termasuk batasan).
+5. Tidak ada klaim performa tanpa angka hasil pengukuran.
+
+## Etika pengujian
+
+- **Jangan pernah** menjalankan test terhadap dokumen user.
+- Semua test memakai salinan fixture di tempdir, dengan guard path.
+- Test yang membutuhkan Word wajib di-skip (bukan gagal) bila Word tidak tersedia, kecuali
+  di job khusus `windows-word`.
