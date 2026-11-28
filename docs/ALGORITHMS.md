@@ -397,33 +397,57 @@ Tiga lapis:
 TOML untuk user (komentar, mudah diedit), JSON untuk mesin. Lihat `ADR/0008`.
 
 ```toml
-schema_version = 3
-[shortcuts]
-"format.heading1" = "Ctrl+Alt+1"
-"format.heading2" = "Ctrl+Alt+2"
+schemaVersion = 3
 
-[[shortcuts.custom]]
+[shortcuts]
+enabled = true
+captureMode = "hook"          # hook | word_keybindings | disabled
+lateModifierWindowMs = 0
+multistepTimeoutMs = 1200
+conflictPolicy = "reject"     # reject | shadow | override | remap | namespace
+
+[[shortcuts.bindings]]
+command = "format.heading1"
+chord = "Ctrl+Alt+1"
+
+[[shortcuts.bindings]]
 id = "my.table"
-chord = "Ctrl+Alt+T"
 command = "insert.table"
+chord = "Ctrl+Alt+T"
+scope = "document"            # global | application | document
+allowRepeat = false
 params = { rows = 3, cols = 4 }
-scope = "document"
-allow_repeat = false
+
+[[shortcuts.bindings]]
+command = "navigation.nextBookmark"
+chord = ["Ctrl+K", "Ctrl+1"]  # sequence: 2–3 langkah
 ```
+
+`chord` menerima string tunggal atau array (2–3 langkah). Dua bentuk ini adalah
+`ChordSpec` yang di-`#[serde(untagged)]`, jadi TOML tetap terasa seperti TOML dan tidak ada
+pembungkus `{ chord = ... }` yang canggung.
 
 ### 1.6.2 Pipeline load & validasi
 
 ```
 read file → parse TOML (toml crate, error dengan line/col)
           → konversi ke serde_json::Value
-          → validasi JSON Schema (draft 2020-12)
-          → validasi semantik (chord valid? command ada? plugin ada? konflik?)
-          → jika schema_version < CURRENT → migrasi berantai
+          → baca schemaVersion; jika < CURRENT → migrasi berantai (backup dulu)
+          → validasi JSON Schema (draft 2020-12) pada hasil migrasi
+          → deserialize ke Config (deny_unknown_fields)
+          → validasi semantik (chord valid? command id? rentang nilai? duplikat?)
           → bangun ShortcutIndex
 ```
 
+Urutan ini penting: dokumen v1 **tidak mungkin** memenuhi skema v3, jadi migrasi harus
+jalan sebelum validasi skema. Konsekuensinya, field wajib yang hilang di v1 tidak dilaporkan
+sebagai error skema melainkan diisi oleh migrasi (atau gagal saat deserialize dengan pesan
+field yang jelas).
+
 Kenapa TOML→JSON→Schema: TOML tidak punya ekosistem schema sematang JSON Schema; konversi
 ini memungkinkan satu skema dipakai untuk config TOML, payload API, dan manifest plugin.
+Skema itu **dibangkitkan dari tipe Rust** (`schemars`), bukan ditulis tangan, sehingga tidak
+bisa melenceng dari model — lihat ADR-0014.
 
 ### 1.6.3 Migrasi
 

@@ -180,8 +180,9 @@ bertipe** untuk plugin. Keduanya memanggil executor yang sama — tidak ada logi
 | `WSH-SHORT-0xxx` | Shortcut | `WSH-SHORT-0301` duplicate; `WSH-SHORT-0302` Word conflict; `WSH-SHORT-0303` OS reserved; `WSH-SHORT-0304` unsupported |
 | `WSH-PLUG-0xxx` | Plugin | `WSH-PLUG-0401` invalid manifest; `WSH-PLUG-0402` cycle; `WSH-PLUG-0403` missing dependency; `WSH-PLUG-0404` activation failed |
 | `WSH-RT-0xxx` | Runtime/JS | `WSH-RT-0501` script exception; `WSH-RT-0502` terminated; `WSH-RT-0503` module resolve denied |
-| `WSH-CFG-0xxx` | Config | `WSH-CFG-0601` schema invalid; `WSH-CFG-0602` migration failed |
-| `WSH-SEC-0xxx` | Keamanan | `WSH-SEC-0701` token invalid; `WSH-SEC-0702` path traversal blocked |
+| `WSH-CFG-0xxx` | Config | `WSH-CFG-0601` schema/parse invalid; `WSH-CFG-0602` migration failed; `WSH-CFG-0603` generated schema broken (internal); `WSH-CFG-0604` version mismatch after migration; `WSH-CFG-0605` config missing (defaults used); `WSH-CFG-0610..0617` semantic: language, timeout, command id, duplicate id, sequence length, chord, scope; `WSH-CFG-0620..0625` caption/bibliography; `WSH-CFG-0630..0633` API; `WSH-CFG-0640..0641` plugins; `WSH-CFG-0650..0651` logging |
+| `WSH-SEC-0xxx` | Keamanan | `WSH-SEC-0701` token invalid; `WSH-SEC-0702` path traversal blocked; `WSH-SEC-0703` permission denied |
+| `WSH-SYS-0xxx` | Sistem/OS | `WSH-SYS-0801` i/o error; `WSH-SYS-0802` unsupported platform; `WSH-SYS-0899` internal error |
 
 Aturan: kode numerik untuk **apa yang bisa dilakukan client** (retry, minta izin, update);
 kode string untuk **apa yang salah** (diagnostik & dukungan).

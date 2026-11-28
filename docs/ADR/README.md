@@ -14,3 +14,5 @@
 | 0010 | Error taxonomy dengan kode stabil | Accepted |
 | 0011 | Permission berbasis capability di Rust | Accepted |
 | 0012 | Penyimpanan lokal: SQLite + file | Accepted |
+| 0013 | Config watcher: polling + content hash | Accepted |
+| 0014 | JSON Schema dibangkitkan dari tipe Rust | Accepted |
