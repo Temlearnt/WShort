@@ -36,6 +36,30 @@ impl Modifiers {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct KeyCode(pub u16);
 
+impl KeyCode {
+    pub const ENTER: Self = Self(0x0101);
+    pub const ESCAPE: Self = Self(0x0102);
+    pub const TAB: Self = Self(0x0103);
+    pub const SPACE: Self = Self(0x0104);
+    pub const BACKSPACE: Self = Self(0x0105);
+    pub const DELETE: Self = Self(0x0106);
+    pub const INSERT: Self = Self(0x0107);
+    pub const HOME: Self = Self(0x0110);
+    pub const END: Self = Self(0x0111);
+    pub const PAGE_UP: Self = Self(0x0112);
+    pub const PAGE_DOWN: Self = Self(0x0113);
+    pub const ARROW_UP: Self = Self(0x0114);
+    pub const ARROW_DOWN: Self = Self(0x0115);
+    pub const ARROW_LEFT: Self = Self(0x0116);
+    pub const ARROW_RIGHT: Self = Self(0x0117);
+    pub const NUMPAD_ADD: Self = Self(0x012A);
+    pub const NUMPAD_SUB: Self = Self(0x012B);
+    pub const NUMPAD_MUL: Self = Self(0x012C);
+    pub const NUMPAD_DIV: Self = Self(0x012D);
+    pub const NUMPAD_DECIMAL: Self = Self(0x012E);
+    pub const F1: Self = Self(0x0130);
+}
+
 /// Deterministic packed identifier: 8 bits modifiers + 16 bits key.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct ChordId(pub u32);
