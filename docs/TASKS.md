@@ -53,6 +53,24 @@ flowchart LR
 | WS-110 | Safe mode | WS-109 | 0.5 | `--safe-mode` melewati plugin & hook |
 | WS-111 | CLI `wshort doctor` (diagnostik) | WS-107 | 0.5 | Output JSON + exit code |
 
+### Status M1 (2026-11-28)
+
+| ID | Status | Bukti / catatan |
+|---|---|---|
+| WS-101 | DONE | 11 crate + 2 app + xtask; `cargo clippy --all-targets` bersih; `cargo-deny` belum dijalankan (butuh instalasi tool) |
+| WS-102 | DONE | 17 varian, kode unik, `ErrorInfo` camelCase, 9 test |
+| WS-103 | DONE | `Config` + `DEFAULT_CONFIG_TOML` ter-embed; test memastikan keduanya identik |
+| WS-104 | DONE | Skema dibangkitkan (`schemars`) + validasi semantik terpisah; pesan membawa path |
+| WS-105 | DONE | Rantai v1→v2→v3, idempoten, backup `config.toml.bak-<ts>`, 2 fixture golden |
+| WS-106 | DONE | Atomic write (temp+fsync+rename) + watcher polling/debounce/hash (ADR-0013) |
+| WS-107 | DONE | Rotasi ukuran + prune, redaksi home → `~` (diverifikasi pada log nyata) |
+| WS-108 | DEFERRED | Ditunda ke M4: build Tauri tidak bisa diverifikasi tanpa display, dan belum ada UI untuk dijalankan |
+| WS-109 | DONE | `App` start berurutan, shutdown reverse, rollback saat gagal, 4 test |
+| WS-110 | DONE | `--safe-mode` mengabaikan config user; diuji dengan config rusak |
+| WS-111 | DONE | Human + `--json`, exit 0/1/2; 4 test; `word.com`/`input.hook` = `skip` di non-Windows |
+
+Test total: **72** (`cargo test --workspace`). Batas implementasi lengkap ada di `STATUS.md`.
+
 ## M2 — Deno Core (10 d)
 
 | ID | Task | Dep | Est | DoD |

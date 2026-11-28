@@ -4,6 +4,9 @@
 > Tidak ada fitur di dokumen ini yang boleh diklaim "sudah berfungsi" sebelum lulus acceptance
 > criteria di `ROADMAP.md` dan tercatat di `TASKS.md`.
 
+> Status implementasi terkini: lihat `../STATUS.md` (batas nyata antara
+> yang sudah berjalan dan yang masih desain).
+
 ## 0. Label bukti
 
 | Label | Arti |

@@ -318,7 +318,39 @@ pub struct PluginConfig {
 }
 ```
 
-TOML (user-facing) memakai struktur yang sama; key `camelCase` untuk konsistensi dengan API.
+Binding dan bentuk chord (implementasi: `crates/wshort-config/src/model.rs`):
+
+```rust
+pub struct BindingConfig {
+    pub id: Option<String>,          // opsional; diisi user untuk plugin/override
+    pub chord: ChordSpec,
+    pub command: String,             // "format.heading1" (lihat API_SPECIFICATION)
+    pub params: serde_json::Value,   // default null; tidak diserialisasi bila null
+    pub scope: BindingScope,         // global | application | document
+    pub allow_repeat: bool,          // default false
+    pub requires_document: bool,     // default false
+    pub plugin_id: Option<String>,
+}
+
+#[serde(untagged)]
+pub enum ChordSpec {
+    Single(String),                  // "Ctrl+Alt+1"
+    Sequence(Vec<String>),           // ["Ctrl+K", "Ctrl+1"]
+}
+```
+
+TOML (user-facing) memakai struktur yang sama; key `camelCase` untuk konsistensi dengan API:
+
+```toml
+schemaVersion = 3
+
+[[shortcuts.bindings]]
+command = "format.heading1"
+chord = "Ctrl+Alt+1"
+```
+
+`params = null` tidak valid di TOML, karena itu `params` yang kosong dihilangkan saat
+serialisasi (`skip_serializing_if`). Saat deserialisasi, field yang hilang menjadi `null`.
 
 ---
 
