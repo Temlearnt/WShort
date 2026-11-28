@@ -2,9 +2,13 @@
 //!
 //! Platform input (WH_KEYBOARD_LL) lives in `wshort-input-win`; this crate stays pure.
 
+pub mod parse;
+
 use std::collections::HashMap;
 
 use wshort_domain::{Chord, ChordId};
+
+pub use parse::{format_chord, parse_chord, ChordParseError};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BindingId(pub String);
@@ -30,14 +34,15 @@ impl ShortcutIndex {
     }
 
     pub fn insert(&mut self, binding: Binding) {
-        self.by_chord.entry(binding.chord.id()).or_default().push(binding);
+        self.by_chord
+            .entry(binding.chord.id())
+            .or_default()
+            .push(binding);
     }
 
     #[must_use]
     pub fn lookup(&self, chord: Chord) -> &[Binding] {
-        self.by_chord
-            .get(&chord.id())
-            .map_or(&[], Vec::as_slice)
+        self.by_chord.get(&chord.id()).map_or(&[], Vec::as_slice)
     }
 
     /// Highest priority wins; ties are broken by binding id for determinism.
