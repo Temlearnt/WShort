@@ -61,5 +61,4 @@ Total: **72 tests**, `cargo clippy --workspace --all-targets` with `unwrap_used`
 
 ## Next
 
-M2 (Deno core) or WS-108 (Tauri shell), plus the M0 Windows PoCs that gate M6. The PoCs
-cannot run on this machine; they need the Windows VM described in `docs/ROADMAP.md`.
+M2 (Deno core) runtime dasar selesai di `wshort-runtime`: isolate per plugin, loader, transpile, host bridge, timeout, dan heap limit. Masih perlu verifikasi Windows untuk benchmark, path jail, terminate, heap limit, dan snapshot. Lanjut M3 host ops atau WS-108.

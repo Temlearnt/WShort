@@ -5,6 +5,12 @@ default:
 test:
     cargo test --workspace
 
+eval path:
+    cargo run -p wshort-runtime --example eval -- {{path}}
+
+test-runtime:
+    cargo test -p wshort-runtime
+
 lint:
     cargo fmt --check
     cargo clippy --workspace --all-targets -- -D warnings

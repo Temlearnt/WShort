@@ -60,6 +60,18 @@ pub enum WShortError {
     #[error("script error: {message}")]
     ScriptError { message: String },
 
+    #[error("runtime for plugin {plugin} terminated: {reason}")]
+    RuntimeTerminated { plugin: String, reason: String },
+
+    #[error("module resolution denied for {specifier}: {reason}")]
+    ModuleResolveDenied { specifier: String, reason: String },
+
+    #[error("runtime initialization failed: {message}")]
+    RuntimeInitFailed { message: String },
+
+    #[error("runtime for plugin {plugin} is busy")]
+    RuntimeBusy { plugin: String },
+
     #[error("permission denied for {perm} (plugin {plugin})")]
     PermissionDenied { perm: String, plugin: String },
 
@@ -104,6 +116,10 @@ impl WShortError {
             Self::ShortcutConflict { .. } => "WSH-SHORT-0301",
             Self::PluginFailure { .. } => "WSH-PLUG-0404",
             Self::ScriptError { .. } => "WSH-RT-0501",
+            Self::RuntimeTerminated { .. } => "WSH-RT-0502",
+            Self::ModuleResolveDenied { .. } => "WSH-RT-0503",
+            Self::RuntimeInitFailed { .. } => "WSH-RT-0504",
+            Self::RuntimeBusy { .. } => "WSH-RT-0505",
             Self::PermissionDenied { .. } => "WSH-SEC-0703",
             Self::ConfigInvalid { .. } => "WSH-CFG-0601",
             Self::MigrationFailed { .. } => "WSH-CFG-0602",
@@ -130,8 +146,11 @@ impl WShortError {
             | Self::PermissionDenied { .. }
             | Self::ConfigInvalid { .. }
             | Self::MigrationFailed { .. }
-            | Self::UnsupportedPlatform { .. } => ErrorClass::Configuration,
+            | Self::UnsupportedPlatform { .. }
+            | Self::ModuleResolveDenied { .. } => ErrorClass::Configuration,
             Self::VerificationFailed { .. } | Self::Internal { .. } => ErrorClass::Bug,
+            Self::RuntimeTerminated { .. } | Self::RuntimeInitFailed { .. } => ErrorClass::Fatal,
+            Self::RuntimeBusy { .. } => ErrorClass::Transient,
         }
     }
 
@@ -198,6 +217,20 @@ mod tests {
             },
             WShortError::ScriptError {
                 message: "x".into(),
+            },
+            WShortError::RuntimeTerminated {
+                plugin: "p".into(),
+                reason: "x".into(),
+            },
+            WShortError::ModuleResolveDenied {
+                specifier: "s".into(),
+                reason: "x".into(),
+            },
+            WShortError::RuntimeInitFailed {
+                message: "x".into(),
+            },
+            WShortError::RuntimeBusy {
+                plugin: "p".into(),
             },
             WShortError::PermissionDenied {
                 perm: "p".into(),
@@ -282,6 +315,15 @@ mod tests {
         assert!(WShortError::Timeout {
             ms: 5,
             op: "x".into()
+        }
+        .retryable());
+        assert!(WShortError::RuntimeBusy {
+            plugin: "p".into()
+        }
+        .retryable());
+        assert!(!WShortError::RuntimeTerminated {
+            plugin: "p".into(),
+            reason: "x".into()
         }
         .retryable());
         assert!(!WShortError::NoActiveDocument.retryable());

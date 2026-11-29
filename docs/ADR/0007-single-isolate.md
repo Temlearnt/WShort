@@ -1,6 +1,6 @@
 # ADR-0007: Satu isolate untuk semua plugin (fase 1)
 
-**Status:** Proposed (keputusan final setelah P10)
+**Status:** Superseded by ADR-0015 (per-plugin isolate)
 
 ## Context
 Isolasi per plugin memberi keamanan & ketahanan, tapi menambah RAM dan waktu start.
