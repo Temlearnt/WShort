@@ -17,19 +17,17 @@ impl wshort_runtime::HostDispatcher for EchoHost {
         &self,
         _plugin: PluginId,
         _permissions: wshort_runtime::PermissionSet,
-        method: String,
+        method: wshort_runtime::HostMethod,
         params: serde_json::Value,
-        _cancel: tokio::sync::watch::Receiver<bool>,
     ) -> wshort_runtime::HostFuture {
         Box::pin(async move {
-            if method == "host.echo" {
+            if method == wshort_runtime::HostMethod::HostEcho {
                 Ok(params)
-            } else if method == "host.ping" {
+            } else if method == wshort_runtime::HostMethod::HostPing {
                 Ok(json!({ "pong": true }))
             } else {
-                Err(wshort_domain::WShortError::PermissionDenied {
-                    perm: format!("unknown host method: {method}"),
-                    plugin: "example".to_owned(),
+                Err(wshort_domain::WShortError::UnknownHostMethod {
+                    method: format!("{method:?}"),
                 })
             }
         })
@@ -37,9 +35,7 @@ impl wshort_runtime::HostDispatcher for EchoHost {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let entry = env::args()
-        .nth(1)
-        .ok_or("usage: eval <plugin-entry>")?;
+    let entry = env::args().nth(1).ok_or("usage: eval <plugin-entry>")?;
 
     let entry = std::path::PathBuf::from(entry);
     let root = entry
@@ -52,13 +48,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let config = RuntimeConfig::new(Arc::new(EchoHost));
         let runtime = RuntimeHandle::new(config);
 
-        let spec = PluginSpec {
-            id: PluginId::new("example"),
+        let mut spec = PluginSpec::new(
+            PluginId::new("example"),
             root,
             entry,
-            permissions: wshort_runtime::PermissionSet::first_party(),
-            limits: Some(RuntimeLimits::default()),
-        };
+            wshort_runtime::PermissionSet::default(),
+        );
+        spec.limits = Some(RuntimeLimits::default());
 
         let handle = runtime.load_plugin(spec).await?;
         let value = handle.eval("1 + 1").await?;

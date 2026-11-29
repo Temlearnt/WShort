@@ -72,9 +72,10 @@ dikerjakan di M0, bukan di M6.
    batas yang jelas.
 2. **Problem:** `deno_core` tidak menyediakan module loader, transpiler, atau permission
    model siap pakai.
-3. **Pendekatan:** custom `ModuleLoader` + `deno_ast` + snapshot prelude SDK; satu isolate,
-   satu thread.
-4. **Algoritma:** content-hash cache; resolve→canonicalize→prefix check.
+3. **Pendekatan:** custom `ModuleLoader` + `deno_ast`; satu isolate per plugin dan satu worker
+   thread per isolate. Snapshot ditunda sampai pengukuran Windows tersedia (lihat `STATUS.md`).
+4. **Algoritma:** content-hash cache; resolve lalu buka handle, verifikasi final path, dan
+   hash/transpile byte yang dibaca dari handle tersebut. Windows junction race test wajib.
 5. **Data structures:** `WshortLoader`, `ModuleCache`, `RuntimeHandle`.
 6. **Dependensi:** `deno_core`, `deno_ast`, `tokio`.
 7. **Tasks:** WS-201..WS-212.
@@ -247,8 +248,9 @@ dikerjakan di M0, bukan di M6.
 
 1. **Tujuan:** plugin yang aman, bisa diisolasi, dan bisa dipulihkan dari kegagalan.
 2. **Problem:** satu plugin buruk tidak boleh mematikan aplikasi.
-3. **Pendekatan:** manifest + dep graph + lifecycle FSM + permission; fase 1 satu isolate,
-   fase 2 isolate per plugin untuk untrusted.
+3. **Pendekatan:** manifest + dep graph + lifecycle FSM + permission; runtime isolate per plugin
+   sudah menjadi implementasi M2 (ADR-0015). M11 melengkapi manajemen manifest, dependency,
+   review, dan lifecycle; proses terpisah tetap opsi untuk plugin berisiko tinggi.
 4. **Algoritma:** `ALGORITHMS.md` §6 (Kahn, cycle detect, semver).
 5. **Data structures:** `PluginManifest`, `PluginState`, `DepGraph`, `Permission`.
 6. **Dependensi:** M2, M3, M10; P10.

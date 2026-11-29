@@ -8,7 +8,9 @@ taksonomi, UI menampilkan pesan mentah dan dukungan sulit.
 
 ## Decision
 Enum `WShortError` (thiserror) + kode string `WSH-<DOMAIN>-<NNNN>` yang **stabil**, plus
-klasifikasi (`transient|recoverable|configuration|fatal|bug`), `retryable`, `traceId`.
+klasifikasi (`transient|retryable_later|recoverable|configuration|fatal|bug`), `retryable`, `traceId`.
+`retryable_later` dipakai untuk worker/task yang masih dikarantina dan bisa pulih lewat reaper;
+pesannya menyarankan restart hanya jika kondisi berlanjut.
 JSON-RPC code untuk hal yang bisa ditindaklanjuti client.
 
 ## Alternatives

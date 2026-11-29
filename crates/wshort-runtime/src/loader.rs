@@ -5,6 +5,7 @@
 //! cannot redirect a later read outside the plugin root.
 
 use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -18,18 +19,22 @@ use deno_core::{
 use wshort_domain::WShortError;
 
 use crate::cache::{CacheKey, ModuleCache};
-use crate::error::{resolve_denied, script_failed};
+use crate::error::script_failed;
+use crate::path_handle::VerifiedRoot;
 
 const API_SPECIFIER: &str = "wshort:api";
 
 /// Loader scoped to one plugin root.
 pub(crate) struct PluginModuleLoader {
     root: PathBuf,
+    root_handle: VerifiedRoot,
     root_url: ModuleSpecifier,
     cache: Arc<ModuleCache>,
     canonical_paths: Mutex<HashMap<ModuleSpecifier, PathBuf>>,
     last_denial: Mutex<Option<String>>,
     max_module_bytes: usize,
+    #[cfg(test)]
+    before_load_hook: Mutex<Option<Box<dyn Fn(&Path) + Send + Sync>>>,
 }
 
 impl PluginModuleLoader {
@@ -42,20 +47,35 @@ impl PluginModuleLoader {
             path: root.display().to_string(),
             message: e.to_string(),
         })?;
-        let root_url = ModuleSpecifier::from_file_path(&root).map_err(|()| {
+        let root_handle = VerifiedRoot::open(&root).map_err(|e| WShortError::Io {
+            path: root.display().to_string(),
+            message: e.to_string(),
+        })?;
+        let mut root_url = ModuleSpecifier::from_file_path(&root).map_err(|()| {
             WShortError::ModuleResolveDenied {
                 specifier: root.display().to_string(),
                 reason: "plugin root is not a valid file URL".to_owned(),
             }
         })?;
+        if !root_url.as_str().ends_with('/') {
+            root_url = ModuleSpecifier::parse(&format!("{}/", root_url.as_str())).map_err(|e| {
+                WShortError::ModuleResolveDenied {
+                    specifier: root.display().to_string(),
+                    reason: format!("invalid plugin root URL: {e}"),
+                }
+            })?;
+        }
 
         Ok(Self {
             root,
+            root_handle,
             root_url,
             cache,
             canonical_paths: Mutex::new(HashMap::new()),
             last_denial: Mutex::new(None),
             max_module_bytes,
+            #[cfg(test)]
+            before_load_hook: Mutex::new(None),
         })
     }
 
@@ -64,6 +84,13 @@ impl PluginModuleLoader {
             .lock()
             .ok()
             .and_then(|mut slot| slot.take())
+    }
+
+    #[cfg(test)]
+    fn set_before_load_hook(&self, hook: impl Fn(&Path) + Send + Sync + 'static) {
+        if let Ok(mut slot) = self.before_load_hook.lock() {
+            *slot = Some(Box::new(hook));
+        }
     }
 
     fn deny(&self, specifier: &str, reason: &str) -> ModuleLoaderError {
@@ -77,7 +104,9 @@ impl PluginModuleLoader {
         if specifier.as_str() == API_SPECIFIER {
             return Ok(ModuleSource::new(
                 ModuleType::JavaScript,
-                ModuleSourceCode::String(ModuleCodeString::from(crate::bootstrap::API_JS.to_owned())),
+                ModuleSourceCode::String(ModuleCodeString::from(
+                    crate::bootstrap::API_JS.to_owned(),
+                )),
                 specifier,
                 None,
             ));
@@ -110,22 +139,48 @@ impl PluginModuleLoader {
             }
         };
 
-        let metadata = std::fs::metadata(&path)
+        #[cfg(test)]
+        if let Ok(hook) = self.before_load_hook.lock() {
+            if let Some(hook) = hook.as_ref() {
+                hook(&path);
+            }
+        }
+
+        let (file, _opened_final_path) = self
+            .root_handle
+            .open_child(&path)
+            .map_err(|e| self.deny(specifier.as_str(), &e.to_string()))?;
+        self.root_handle.keep_alive();
+        let metadata = file
+            .metadata()
             .map_err(|e| self.deny(specifier.as_str(), &e.to_string()))?;
         if metadata.len() > self.max_module_bytes as u64 {
             return Err(self.deny(specifier.as_str(), "module exceeds size limit"));
         }
-
-        let source = std::fs::read_to_string(&path)
+        let mut bytes = Vec::with_capacity(metadata.len() as usize);
+        file.take(self.max_module_bytes as u64 + 1)
+            .read_to_end(&mut bytes)
             .map_err(|e| self.deny(specifier.as_str(), &e.to_string()))?;
+        if bytes.len() > self.max_module_bytes {
+            return Err(self.deny(specifier.as_str(), "module exceeds size limit"));
+        }
+        let source =
+            String::from_utf8(bytes).map_err(|e| self.deny(specifier.as_str(), &e.to_string()))?;
         let media_type = MediaType::from_specifier(specifier);
 
-        if matches!(media_type, MediaType::Json | MediaType::Jsonc | MediaType::Json5) {
+        if matches!(
+            media_type,
+            MediaType::Json | MediaType::Jsonc | MediaType::Json5
+        ) {
             return Err(self.deny(specifier.as_str(), "JSON modules are not supported in M2"));
         }
         if matches!(
             media_type,
-            MediaType::Css | MediaType::Html | MediaType::Markdown | MediaType::Sql | MediaType::Wasm
+            MediaType::Css
+                | MediaType::Html
+                | MediaType::Markdown
+                | MediaType::Sql
+                | MediaType::Wasm
         ) {
             return Err(self.deny(specifier.as_str(), "unsupported module media type"));
         }
@@ -192,8 +247,8 @@ impl ModuleLoader for PluginModuleLoader {
         #[cfg(windows)]
         reject_windows_ads(&path).map_err(|reason| self.deny(specifier, &reason))?;
 
-        let canonical = dunce::canonicalize(&path)
-            .map_err(|e| self.deny(specifier, &e.to_string()))?;
+        let canonical =
+            dunce::canonicalize(&path).map_err(|e| self.deny(specifier, &e.to_string()))?;
 
         if !path_is_within(&canonical, &self.root) {
             return Err(self.deny(specifier, "outside plugin root"));
@@ -299,6 +354,7 @@ fn reject_windows_ads(path: &Path) -> Result<(), String> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::error::resolve_denied;
 
     #[test]
     fn plain_js_is_not_transpiled() {
@@ -352,5 +408,44 @@ mod tests {
     fn resolve_denied_error_is_stable() {
         let err = resolve_denied("file:///x", "outside plugin root");
         assert_eq!(err.code(), "WSH-RT-0503");
+    }
+
+    #[test]
+    fn opened_handle_is_rechecked_after_resolve_before_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("plugin");
+        let module_dir = root.join("mod");
+        let outside = temp.path().join("outside");
+        std::fs::create_dir_all(&module_dir).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(module_dir.join("main.js"), "export const inside = true;").unwrap();
+        std::fs::write(outside.join("main.js"), "export const outside = true;").unwrap();
+        let loader =
+            PluginModuleLoader::new(root.clone(), Arc::new(ModuleCache::default()), 4096).unwrap();
+        let specifier = loader
+            .resolve("mod/main.js", "", ResolutionKind::MainModule)
+            .unwrap();
+        let root_for_hook = root.clone();
+        let outside_for_hook = outside.clone();
+        loader.set_before_load_hook(move |_| {
+            let original = root_for_hook.join("mod");
+            std::fs::rename(&original, root_for_hook.join("old-mod")).unwrap();
+            #[cfg(windows)]
+            {
+                let status = std::process::Command::new("cmd")
+                    .arg("/C")
+                    .arg("mklink")
+                    .arg("/J")
+                    .arg(&original)
+                    .arg(&outside_for_hook)
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+            }
+            #[cfg(not(windows))]
+            std::os::unix::fs::symlink(&outside_for_hook, &original).unwrap();
+        });
+        let error = loader.load_sync(&specifier).unwrap_err();
+        assert!(error.to_string().contains("outside plugin root"));
     }
 }

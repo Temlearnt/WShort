@@ -413,12 +413,19 @@ pub struct Warning {
 pub struct ErrorInfo {
     pub code: String,                    // stabil, "WSH-<DOMAIN>-<NNNN>"
     pub message: String,                 // untuk user, sudah dilokalisasi
-    pub class: ErrorClass,               // transient | recoverable | configuration | fatal | bug
+    pub class: ErrorClass,               // transient | retryable_later | recoverable | configuration | fatal | bug
     pub retryable: bool,
     pub details: Option<serde_json::Value>,
     pub trace_id: String,
 }
 ```
+
+Runtime plugin memakai kode stabil `WSH-PLUG-0405` (ID aktif), `WSH-RT-0505` (load sedang
+berjalan, retryable), `WSH-RT-0506` (ID dikarantina, retryable-later), `WSH-RT-0507`
+(host-op masih berjalan), `WSH-RT-0508` (kapasitas karantina penuh, retryable-later),
+`WSH-RT-0509` (method tidak dikenal), `WSH-RT-0510` (runtime sedang shutdown), dan
+`WSH-SEC-0704` (kuota state plugin terlampaui). Runtime sehat kembali ketika jumlah slot
+karantina worker maupun task host turun di bawah kapasitasnya.
 
 ```ts
 export interface ExecutionResult {

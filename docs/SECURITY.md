@@ -23,13 +23,14 @@ Dokumen ini tidak menjanjikan "aman". Ia mendefinisikan **apa yang dilindungi**,
 ```
 ┌─────────────── TRUSTED (kode kita, di-review) ───────────────┐
 │ wshort-domain · wshort-core · wshort-shortcut · wshort-api   │
+│ wshort-runtime (host-side permission and lifecycle enforcement)│
 │ wshort-word-com · wshort-input-win                           │
 └───────────────────────────┬──────────────────────────────────┘
                             │  validasi + permission gate
 ┌───────────────────────────▼──────────────────────────────────┐
-│ SEMI-TRUSTED: plugin first-party (satu isolate, fase 1)       │
-│  - bisa membaca global JS, op apa pun yang tidak di-gate      │
-│  - TIDAK boleh diperlakukan sebagai sandbox                   │
+│ PLUGIN: satu isolate + worker thread per plugin (ADR-0015)    │
+│  - grant host membatasi host-op; isolate memisahkan heap/JS    │
+│  - bukan sandbox OS; proses dan hak OS tetap dibagi            │
 └───────────────────────────┬──────────────────────────────────┘
 ┌───────────────────────────▼──────────────────────────────────┐
 │ UNTRUSTED: plugin pihak ketiga, add-in webview, web app,      │
@@ -38,10 +39,11 @@ Dokumen ini tidak menjanjikan "aman". Ia mendefinisikan **apa yang dilindungi**,
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**Pernyataan jujur:** embedded JS runtime **bukan** sandbox keamanan. Plugin dalam isolate
-yang sama dapat mengakses `globalThis`, memanggil `Deno.core.ops` secara langsung, dan
-menghabiskan CPU. Gate permission di Rust membatasi **op yang tersedia**, bukan **niat**
-plugin. Isolasi nyata baru ada di fase 2 (isolate/proses terpisah).
+**Pernyataan jujur:** embedded JS runtime **bukan** sandbox OS. Setiap plugin punya isolate
+sendiri, jadi `globalThis`, heap, dan termination tidak dibagi dengan plugin lain. Plugin tetap
+berjalan dalam proses dan hak OS WShort yang sama, serta dapat memanggil op runtime langsung;
+karena itu setiap op host wajib melewati grant dan validasi Rust. Verifikasi Windows untuk
+termination dan path jail masih tertunda.
 
 ---
 
@@ -52,8 +54,8 @@ plugin. Isolasi nyata baru ada di fase 2 (isolate/proses terpisah).
 | T1 | Proses lokal lain memanggil API WShort | `POST 127.0.0.1:47321/rpc` | Token bearer acak per sesi + `Origin` check + `Host` check | Proses dengan hak baca memori user bisa mencuri token → terima, dokumentasikan |
 | T2 | Website jahat memicu request ke localhost | Browser fetch/WebSocket (DNS rebinding / CSRF) | `Host` harus `127.0.0.1:<port>`; `Origin` allowlist; token tidak di cookie; preflight eksplisit | Browser lama tanpa preflight → tetap butuh token |
 | T3 | Plugin berbahaya membaca seluruh dokumen | `document.read` | Permission eksplisit + tampil saat instalasi + bisa dicabut; default `allow_untrusted=false` | Plugin dengan izin baca bisa mengirim data keluar bila juga punya `netFetch` → UI harus menandai kombinasi berbahaya |
-| T4 | Plugin merusak dokumen | `document.write` | Transaksi + verifikasi + dry-run untuk op berisiko; strike/quarantine | Plugin bisa memanggil op berulang; rate limit + risk level |
-| T5 | Path traversal (plugin import, config import) | `../../` di specifier/path zip | Canonicalize + prefix check; tolak symlink; zip entry validation (zip-slip) | — |
+| T4 | Plugin merusak dokumen | host-op mutasi | Permission gate; task mutasi host tetap utuh saat waiter dibatalkan; drain dan karantina ID sampai task selesai | Error pembatalan tidak menjamin dokumen tidak berubah; Word/COM yang hang tetap perlu recovery |
+| T5 | Path traversal (plugin import, config import) | `../../` di specifier/path zip | Buka handle, validasi final path handle, baca dari handle sama; junction diuji deterministik | Hard link tidak terdeteksi; Windows perlu verifikasi sebelum klaim `[REAL]` |
 | T6 | Supply chain plugin | Registry compromise | Signature Ed25519 + hash; verifikasi sebelum load; publish butuh 2FA | User bisa bypass dengan flag dev |
 | T7 | Update binary dibajak | Update channel | Tauri updater signature (minisign) + TLS pinning opsional | Compromised signing key |
 | T8 | Hook disalahgunakan untuk keylogging | Kode kita sendiri | Hook hanya aktif saat Word foreground; tidak menulis buffer keydown ke disk; hanya chord yang match yang dicatat | Kode kita adalah permukaan serangan → code review wajib |
@@ -81,10 +83,13 @@ fn authorize(ctx: &PluginCtx, req: &RpcRequest) -> Result<(), WShortError> {
 ```
 
 Aturan:
-1. Tabel `method → permission` **statis** di kode. Tidak bisa diperluas plugin.
-2. `NativeRaw` memakai allowlist method (`DocumentOp::Raw` hanya untuk daftar putih).
-3. Perubahan manifest (termasuk permission) → hash berubah → permission lama dicabut, minta ulang.
-4. Permission `netFetch` mencocokkan **host persis**; wildcard subdomain tidak didukung.
+1. Satu descriptor table typed `HostMethod` mengatur parsing method, grant, dispatch, dan fase deactivate.
+2. Grant berasal dari host (konfigurasi/persetujuan); manifest plugin hanya meminta grant.
+3. Grant imutabel selama satu load; pencabutan mengharuskan unload/reload.
+4. `plugin.state.*` mendapat grant khusus dan namespace dari ID `PluginContext`; `settings.*`
+   adalah grant konfigurasi global yang terpisah. State dibatasi 4 MiB dan 500 operasi/60 detik.
+5. `NativeRaw` memakai allowlist method (`DocumentOp::Raw` hanya untuk daftar putih).
+6. Perubahan grant memerlukan persetujuan host baru; permission `netFetch` mencocokkan host persis.
 
 ---
 
@@ -166,7 +171,7 @@ Prinsip: **dokumen user tidak boleh rusak, dan tidak boleh berubah tanpa jejak.*
 
 ## 10. Yang tidak dilindungi (dinyatakan terbuka)
 
-1. Plugin dalam isolate yang sama dapat saling memengaruhi (heap, globals, CPU).
+1. Plugin berbagi proses dan hak OS WShort; bug runtime atau OOM proses dapat berdampak ke semua plugin. Isolate memisahkan heap/global JS, tetapi bukan batas proses.
 2. Proses dengan hak yang sama (user yang sama) dapat membaca memori WShort.
 3. Word sendiri dapat dieksploitasi oleh dokumen jahat; WShort tidak menambah/mengurangi.
 4. User dapat menginstal plugin bertanda tangan yang berbahaya (signature = identitas, bukan

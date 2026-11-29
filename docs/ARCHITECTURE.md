@@ -409,7 +409,11 @@ Shutdown (urutan penting):
 
 1. Lepas hook (`UnhookWindowsHookEx`) — jangan sampai input user tertahan.
 2. Stop menerima command baru; tunggu command in-flight (timeout 2 s).
-3. `JsRuntime` shutdown; plugin `onDeactivate` (timeout 1 s per plugin).
+3. Runtime meminta shutdown semua plugin paralel; `onDeactivate` diberi 3 s per plugin.
+   Deadline graceful adalah `max(command_timeout) + 3 s + 2 s margin`; setelah itu worker
+   diterminasi, diberi grace 1 s, dan task host didrain paling lama 5 s. Shutdown async
+   mengembalikan status `Clean`, `Forced`, atau `Quarantined` per plugin. Worker/task yang
+   tertinggal mempertahankan ID sampai reaper melihat keduanya selesai.
 4. Lepas referensi COM (`Release`), `CoUninitialize` di T3.
 5. Flush log & config; tutup DB.
 

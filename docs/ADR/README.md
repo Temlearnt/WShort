@@ -8,7 +8,7 @@
 | 0004 | JSON-RPC 2.0 sebagai protokol bridge | Accepted |
 | 0005 | Interception shortcut via LL hook | Accepted (dengan opsi KeyBindings) |
 | 0006 | Numbering berbasis Word field | Accepted |
-| 0007 | Satu isolate untuk semua plugin (fase 1) | Proposed |
+| 0007 | Satu isolate untuk semua plugin (fase 1) | Superseded by ADR-0015 |
 | 0008 | TOML untuk config user, JSON untuk mesin | Accepted |
 | 0009 | Local API loopback + token untuk add-in | Accepted |
 | 0010 | Error taxonomy dengan kode stabil | Accepted |
@@ -16,3 +16,4 @@
 | 0012 | Penyimpanan lokal: SQLite + file | Accepted |
 | 0013 | Config watcher: polling + content hash | Accepted |
 | 0014 | JSON Schema dibangkitkan dari tipe Rust | Accepted |
+| 0015 | Satu isolate per plugin | Accepted |

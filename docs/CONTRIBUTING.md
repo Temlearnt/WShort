@@ -55,6 +55,19 @@ wshort/
 - Perubahan pada algoritma wajib menyertakan test properti baru.
 - Perubahan pada kontrak (schema) wajib bump versi + update golden + changelog.
 
+## Versi dan tag Git
+
+- Tag rilis baru mengikuti `V-MAJOR.MINOR.PATCH.BUILD`, misalnya `V-1.0.0.11`.
+- Buat annotated tag dan isi deskripsinya dengan ringkasan perubahan, bukti tes, dan batasan
+  yang belum diverifikasi. Contoh serta aturan menaikkan tiap komponen ada di
+  [`VERSIONING.md`](VERSIONING.md).
+- Catat perubahan di root [`CHANGELOG.md`](../CHANGELOG.md); selama belum dirilis, gunakan
+  bagian `Unreleased`.
+- Jangan menulis ulang atau memindahkan tag yang sudah diterbitkan. Jangan membuat tag rilis
+  sebelum perubahan ada di commit dan working tree bersih.
+- Versi Git produk berbeda dari versi SemVer paket Cargo; perubahan nomor `BUILD` saja tidak
+  otomatis mengubah `Cargo.toml`.
+
 ## Gate CI
 
 | Gate | Perintah | Wajib |

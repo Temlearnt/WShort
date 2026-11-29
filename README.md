@@ -25,8 +25,10 @@ manual ribbon hunting.
 ## Status
 
 WShort is in active development. The core configuration and safety systems are
-implemented and tested. Word integration and the desktop app are being built in
-milestones, so some features are not available yet.
+implemented and tested. The plugin runtime has local tests for lifecycle, host-op
+draining, permissions, quotas, quarantine/recovery, and path-handle checks. Windows
+verification for runtime termination and path jail is still pending. Word integration
+and the desktop app are being built in milestones, so some features are not available yet.
 
 ## Getting started
 
@@ -43,7 +45,7 @@ milestone is complete.
 ## Learn more
 
 - `STATUS.md` for the current implementation boundary.
+- `CHANGELOG.md` for completed and unreleased project work.
+- `docs/VERSIONING.md` for Git release-tag format and descriptions.
 - `docs/ROADMAP.md` for milestones and planned features.
 - `docs/SECURITY.md` for plugin and permission rules.
-EOF
-echo done

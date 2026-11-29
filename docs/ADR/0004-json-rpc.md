@@ -22,3 +22,7 @@ dan WebSocket untuk event.
 - (+) Satu format untuk tiga transport; bisa di-`curl`; error code standar.
 - (−) Overhead JSON (~1–3 µs/req) — tidak relevan karena bottleneck di COM.
 - (−) Butuh disiplin skema (validasi params) agar tidak menjadi "stringly typed".
+
+Kontrak plugin di runtime tetap request/response melalui `invoke()`. Plugin tidak membuat
+background task; host-op yang sudah diterima dijalankan dan dilacak sebagai task milik host.
+Membatalkan waiter hanya membuang response, dan tidak menjamin mutasi dokumen dibatalkan.

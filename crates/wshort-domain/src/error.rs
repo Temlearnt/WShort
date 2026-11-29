@@ -14,6 +14,8 @@ pub type Result<T> = std::result::Result<T, WShortError>;
 pub enum ErrorClass {
     /// May succeed if retried after a short delay.
     Transient,
+    /// Retry after the runtime's asynchronous cleanup has had time to finish.
+    RetryableLater,
     /// Cannot be retried as-is; user must change something (open Word, select text).
     Recoverable,
     /// Configuration or permission problem.
@@ -57,6 +59,9 @@ pub enum WShortError {
     #[error("plugin {id} failed: {reason}")]
     PluginFailure { id: String, reason: String },
 
+    #[error("plugin {plugin} is already loaded")]
+    PluginAlreadyLoaded { plugin: String },
+
     #[error("script error: {message}")]
     ScriptError { message: String },
 
@@ -72,8 +77,28 @@ pub enum WShortError {
     #[error("runtime for plugin {plugin} is busy")]
     RuntimeBusy { plugin: String },
 
+    #[error(
+        "plugin {plugin} dikarantina; mungkin pulih otomatis, restart aplikasi jika berlanjut"
+    )]
+    PluginQuarantined { plugin: String },
+
+    #[error("runtime tidak sehat; mungkin pulih otomatis, restart aplikasi jika berlanjut")]
+    RuntimeUnhealthy,
+
+    #[error("plugin {plugin} has host operations still running")]
+    OutstandingHostOps { plugin: String },
+
+    #[error("unknown host method: {method}")]
+    UnknownHostMethod { method: String },
+
+    #[error("runtime is shutting down")]
+    RuntimeShuttingDown,
+
     #[error("permission denied for {perm} (plugin {plugin})")]
     PermissionDenied { perm: String, plugin: String },
+
+    #[error("plugin state quota exceeded for {plugin}: {detail}")]
+    PluginStateQuotaExceeded { plugin: String, detail: String },
 
     #[error("could not modify document during {op}: {detail}")]
     DocModificationFailed { op: String, detail: String },
@@ -115,12 +140,19 @@ impl WShortError {
             Self::VerificationFailed { .. } => "WSH-DOC-0421",
             Self::ShortcutConflict { .. } => "WSH-SHORT-0301",
             Self::PluginFailure { .. } => "WSH-PLUG-0404",
+            Self::PluginAlreadyLoaded { .. } => "WSH-PLUG-0405",
             Self::ScriptError { .. } => "WSH-RT-0501",
             Self::RuntimeTerminated { .. } => "WSH-RT-0502",
             Self::ModuleResolveDenied { .. } => "WSH-RT-0503",
             Self::RuntimeInitFailed { .. } => "WSH-RT-0504",
             Self::RuntimeBusy { .. } => "WSH-RT-0505",
+            Self::PluginQuarantined { .. } => "WSH-RT-0506",
+            Self::OutstandingHostOps { .. } => "WSH-RT-0507",
+            Self::RuntimeUnhealthy => "WSH-RT-0508",
+            Self::UnknownHostMethod { .. } => "WSH-RT-0509",
+            Self::RuntimeShuttingDown => "WSH-RT-0510",
             Self::PermissionDenied { .. } => "WSH-SEC-0703",
+            Self::PluginStateQuotaExceeded { .. } => "WSH-SEC-0704",
             Self::ConfigInvalid { .. } => "WSH-CFG-0601",
             Self::MigrationFailed { .. } => "WSH-CFG-0602",
             Self::UnsupportedPlatform { .. } => "WSH-SYS-0802",
@@ -142,6 +174,9 @@ impl WShortError {
             | Self::PluginFailure { .. }
             | Self::ScriptError { .. }
             | Self::Io { .. } => ErrorClass::Recoverable,
+            Self::PluginAlreadyLoaded { .. }
+            | Self::UnknownHostMethod { .. }
+            | Self::PluginStateQuotaExceeded { .. } => ErrorClass::Recoverable,
             Self::ShortcutConflict { .. }
             | Self::PermissionDenied { .. }
             | Self::ConfigInvalid { .. }
@@ -149,14 +184,21 @@ impl WShortError {
             | Self::UnsupportedPlatform { .. }
             | Self::ModuleResolveDenied { .. } => ErrorClass::Configuration,
             Self::VerificationFailed { .. } | Self::Internal { .. } => ErrorClass::Bug,
-            Self::RuntimeTerminated { .. } | Self::RuntimeInitFailed { .. } => ErrorClass::Fatal,
+            Self::RuntimeTerminated { .. }
+            | Self::RuntimeInitFailed { .. }
+            | Self::RuntimeShuttingDown => ErrorClass::Fatal,
             Self::RuntimeBusy { .. } => ErrorClass::Transient,
+            Self::PluginQuarantined { .. } | Self::RuntimeUnhealthy => ErrorClass::RetryableLater,
+            Self::OutstandingHostOps { .. } => ErrorClass::Transient,
         }
     }
 
     #[must_use]
     pub fn retryable(&self) -> bool {
-        matches!(self.class(), ErrorClass::Transient)
+        matches!(
+            self.class(),
+            ErrorClass::Transient | ErrorClass::RetryableLater
+        )
     }
 
     #[must_use]
@@ -215,6 +257,7 @@ mod tests {
                 id: "p".into(),
                 reason: "x".into(),
             },
+            WShortError::PluginAlreadyLoaded { plugin: "p".into() },
             WShortError::ScriptError {
                 message: "x".into(),
             },
@@ -229,12 +272,19 @@ mod tests {
             WShortError::RuntimeInitFailed {
                 message: "x".into(),
             },
-            WShortError::RuntimeBusy {
-                plugin: "p".into(),
-            },
+            WShortError::RuntimeBusy { plugin: "p".into() },
+            WShortError::PluginQuarantined { plugin: "p".into() },
+            WShortError::OutstandingHostOps { plugin: "p".into() },
+            WShortError::RuntimeUnhealthy,
+            WShortError::UnknownHostMethod { method: "x".into() },
+            WShortError::RuntimeShuttingDown,
             WShortError::PermissionDenied {
                 perm: "p".into(),
                 plugin: "x".into(),
+            },
+            WShortError::PluginStateQuotaExceeded {
+                plugin: "p".into(),
+                detail: "quota".into(),
             },
             WShortError::DocModificationFailed {
                 op: "o".into(),
@@ -291,6 +341,24 @@ mod tests {
     fn codes_are_unique_per_variant() {
         let mut seen = std::collections::HashSet::new();
         for e in [
+            WShortError::PluginAlreadyLoaded {
+                plugin: String::new(),
+            },
+            WShortError::PluginQuarantined {
+                plugin: String::new(),
+            },
+            WShortError::OutstandingHostOps {
+                plugin: String::new(),
+            },
+            WShortError::RuntimeUnhealthy,
+            WShortError::UnknownHostMethod {
+                method: String::new(),
+            },
+            WShortError::RuntimeShuttingDown,
+            WShortError::PluginStateQuotaExceeded {
+                plugin: String::new(),
+                detail: String::new(),
+            },
             WShortError::NoActiveDocument,
             WShortError::DocumentReadOnly {
                 reason: String::new(),
@@ -311,16 +379,23 @@ mod tests {
     }
 
     #[test]
-    fn only_transient_errors_are_retryable() {
+    fn retryable_errors_include_delayed_recovery() {
         assert!(WShortError::Timeout {
             ms: 5,
             op: "x".into()
         }
         .retryable());
-        assert!(WShortError::RuntimeBusy {
-            plugin: "p".into()
-        }
-        .retryable());
+        assert!(WShortError::RuntimeBusy { plugin: "p".into() }.retryable());
+        assert!(WShortError::PluginQuarantined { plugin: "p".into() }.retryable());
+        assert_eq!(
+            WShortError::PluginQuarantined { plugin: "p".into() }.class(),
+            ErrorClass::RetryableLater
+        );
+        assert!(WShortError::RuntimeUnhealthy.retryable());
+        assert_eq!(
+            WShortError::OutstandingHostOps { plugin: "p".into() }.code(),
+            "WSH-RT-0507"
+        );
         assert!(!WShortError::RuntimeTerminated {
             plugin: "p".into(),
             reason: "x".into()

@@ -1,22 +1,20 @@
 //! One OS thread, one `deno_core::JsRuntime`, one plugin.
 
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use deno_core::{JsRuntime, ModuleSpecifier, RuntimeOptions, serde_v8, v8};
+use deno_core::{serde_v8, v8, JsRuntime, ModuleSpecifier, RuntimeOptions};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use wshort_domain::WShortError;
 
 use crate::bootstrap;
-use crate::context::{PermissionSet, PluginContext, PluginId};
+use crate::context::{HostTaskTracker, PluginContext, PluginId, PluginPhase};
 use crate::error::{init_failed, script_failed, terminated};
 use crate::ext;
 use crate::loader::PluginModuleLoader;
-use crate::runtime::{RuntimeConfig, RuntimeLimits, PluginSpec};
+use crate::runtime::{PluginSpec, QuarantineCause, RuntimeConfig, RuntimeLimits, ShutdownStatus};
 use crate::watchdog::Watchdog;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +47,71 @@ pub(crate) struct PluginState {
     watchdog: std::sync::atomic::AtomicU8,
 }
 
+pub(crate) struct WorkerCompletion {
+    done: std::sync::atomic::AtomicBool,
+    notify: tokio::sync::Notify,
+}
+
+impl WorkerCompletion {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            done: std::sync::atomic::AtomicBool::new(false),
+            notify: tokio::sync::Notify::new(),
+        })
+    }
+    pub(crate) fn is_done(&self) -> bool {
+        self.done.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub(crate) fn finish(&self) {
+        self.done.store(true, std::sync::atomic::Ordering::Release);
+        self.notify.notify_waiters();
+    }
+    pub(crate) async fn wait(&self, timeout: Duration) -> bool {
+        tokio::time::timeout(timeout, async {
+            loop {
+                if self.is_done() {
+                    return;
+                }
+                let notified = self.notify.notified();
+                if self.is_done() {
+                    return;
+                }
+                notified.await;
+            }
+        })
+        .await
+        .is_ok()
+    }
+    pub(crate) async fn wait_forever(&self) {
+        loop {
+            if self.is_done() {
+                return;
+            }
+            let notified = self.notify.notified();
+            if self.is_done() {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+struct WorkerExitGuard(Arc<WorkerCompletion>);
+static ACTIVE_PLUGIN_THREADS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+impl WorkerExitGuard {
+    fn new(completion: Arc<WorkerCompletion>) -> Self {
+        ACTIVE_PLUGIN_THREADS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Self(completion)
+    }
+}
+impl Drop for WorkerExitGuard {
+    fn drop(&mut self) {
+        ACTIVE_PLUGIN_THREADS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        self.0.finish();
+    }
+}
+
 impl PluginState {
     pub(crate) fn new(id: PluginId) -> Arc<Self> {
         let (cancel, _) = watch::channel(false);
@@ -72,13 +135,19 @@ impl PluginState {
     }
 
     pub(crate) fn set_isolate(&self, handle: v8::IsolateHandle) {
-        let _guard = self.terminate_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = self
+            .terminate_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let mut slot = self.isolate.lock().unwrap_or_else(|e| e.into_inner());
         *slot = Some(handle);
     }
 
     pub(crate) fn clear_isolate(&self) {
-        let _guard = self.terminate_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = self
+            .terminate_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let mut slot = self.isolate.lock().unwrap_or_else(|e| e.into_inner());
         *slot = None;
     }
@@ -94,7 +163,10 @@ impl PluginState {
     }
 
     pub(crate) fn terminate(&self, reason: TerminationReason) {
-        let _guard = self.terminate_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = self
+            .terminate_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         self.mark_terminated(reason);
         let handle = self
             .isolate
@@ -107,7 +179,10 @@ impl PluginState {
     }
 
     pub(crate) fn terminate_current(&self) {
-        let _guard = self.terminate_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = self
+            .terminate_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let handle = self
             .isolate
             .lock()
@@ -188,15 +263,22 @@ pub struct PluginHandle {
     state: Arc<PluginState>,
     join: Arc<Mutex<Option<JoinHandle<()>>>>,
     limits: RuntimeLimits,
+    pub(crate) completion: Arc<WorkerCompletion>,
+    pub(crate) host_tasks: Arc<HostTaskTracker>,
+    shutdown_started: Arc<std::sync::atomic::AtomicBool>,
+    shutdown_result: Arc<Mutex<Option<ShutdownStatus>>>,
+    shutdown_notify: Arc<tokio::sync::Notify>,
 }
 
 impl PluginHandle {
-    pub fn new(
+    pub(crate) fn new(
         id: PluginId,
         tx: mpsc::Sender<Command>,
         state: Arc<PluginState>,
         join: JoinHandle<()>,
         limits: RuntimeLimits,
+        completion: Arc<WorkerCompletion>,
+        host_tasks: Arc<HostTaskTracker>,
     ) -> Self {
         Self {
             id,
@@ -204,6 +286,11 @@ impl PluginHandle {
             state,
             join: Arc::new(Mutex::new(Some(join))),
             limits,
+            completion,
+            host_tasks,
+            shutdown_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            shutdown_result: Arc::new(Mutex::new(None)),
+            shutdown_notify: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -235,23 +322,96 @@ impl PluginHandle {
         self.await_reply(reply_rx).await
     }
 
-    pub async fn shutdown(&self) -> Result<(), WShortError> {
-        let (reply_tx, reply_rx) = oneshot::channel();
-        let _ = self.tx.try_send(Command::Shutdown { reply: reply_tx });
-        let _ = tokio::time::timeout(self.limits.command_timeout, reply_rx).await;
-        let join = self
-            .join
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        if let Some(join) = join {
-            let _ = tokio::task::spawn_blocking(move || {
-                let _ = join.join();
-            })
-            .await;
+    pub async fn shutdown(&self) -> Result<ShutdownStatus, WShortError> {
+        if !self
+            .shutdown_started
+            .swap(true, std::sync::atomic::Ordering::AcqRel)
+        {
+            let handle = self.clone();
+            tokio::spawn(async move {
+                let status = handle
+                    .shutdown_inner()
+                    .await
+                    .unwrap_or(ShutdownStatus::Forced);
+                if let Ok(mut cached) = handle.shutdown_result.lock() {
+                    *cached = Some(status);
+                }
+                handle.shutdown_notify.notify_waiters();
+            });
         }
-        self.state.clear_isolate();
-        Ok(())
+        loop {
+            let notified = self.shutdown_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if let Ok(cached) = self.shutdown_result.lock() {
+                if let Some(status) = cached.clone() {
+                    return Ok(status);
+                }
+            }
+            notified.await;
+        }
+    }
+
+    async fn shutdown_inner(&self) -> Result<ShutdownStatus, WShortError> {
+        let (reply_tx, reply_rx) = oneshot::channel();
+        let graceful_budget = self.limits.command_timeout
+            + self.limits.deactivate_timeout
+            + self.limits.shutdown_margin;
+        let graceful = if self
+            .tx
+            .try_send(Command::Shutdown { reply: reply_tx })
+            .is_ok()
+        {
+            matches!(
+                tokio::time::timeout(graceful_budget, reply_rx).await,
+                Ok(Ok(Ok(_)))
+            )
+        } else {
+            false
+        };
+        let forced = !graceful;
+        if forced {
+            self.state.terminate(TerminationReason::Shutdown);
+        }
+        let worker_done = self
+            .completion
+            .wait(self.limits.worker_termination_grace)
+            .await;
+        let tasks_done = self
+            .host_tasks
+            .wait_empty(self.limits.host_task_wait_timeout)
+            .await;
+        if worker_done {
+            let join = self.join.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(join) = join {
+                let _ = tokio::task::spawn_blocking(move || join.join()).await;
+            }
+            self.state.clear_isolate();
+        } else {
+            // Never block an async runtime on an unconfirmed worker exit.
+            self.join.lock().unwrap_or_else(|e| e.into_inner()).take();
+        }
+        if worker_done && tasks_done {
+            Ok(if forced {
+                ShutdownStatus::Forced
+            } else {
+                ShutdownStatus::Clean
+            })
+        } else {
+            let cause = match (worker_done, tasks_done) {
+                (false, false) => QuarantineCause::WorkerAndHostTasksStillRunning,
+                (false, true) => QuarantineCause::WorkerNotStopped,
+                (true, false) => QuarantineCause::HostTaskStillRunning,
+                (true, true) => {
+                    return Ok(if forced {
+                        ShutdownStatus::Forced
+                    } else {
+                        ShutdownStatus::Clean
+                    })
+                }
+            };
+            Ok(ShutdownStatus::Quarantined(cause))
+        }
     }
 
     fn send(&self, command: Command) -> Result<(), WShortError> {
@@ -303,9 +463,13 @@ pub(crate) fn spawn_plugin_thread(
     ready_tx: oneshot::Sender<Result<(), WShortError>>,
     activation_tx: oneshot::Sender<Result<(), WShortError>>,
     rx: mpsc::Receiver<Command>,
+    completion: Arc<WorkerCompletion>,
+    host_runtime: tokio::runtime::Handle,
+    host_tasks: Arc<HostTaskTracker>,
 ) -> std::io::Result<JoinHandle<()>> {
     let name = format!("wshort-plugin-{id}");
     thread::Builder::new().name(name).spawn(move || {
+        let _exit_guard = WorkerExitGuard::new(completion);
         let result = run_plugin_thread(
             id,
             spec,
@@ -314,11 +478,18 @@ pub(crate) fn spawn_plugin_thread(
             ready_tx,
             activation_tx,
             rx,
+            host_runtime,
+            host_tasks,
         );
         if let Err(error) = result {
             tracing::error!(target: "wshort.runtime", "{}", error);
         }
     })
+}
+
+#[cfg(test)]
+pub(crate) fn active_worker_count() -> usize {
+    ACTIVE_PLUGIN_THREADS.load(std::sync::atomic::Ordering::Acquire)
 }
 
 fn run_plugin_thread(
@@ -329,6 +500,8 @@ fn run_plugin_thread(
     ready_tx: oneshot::Sender<Result<(), WShortError>>,
     activation_tx: oneshot::Sender<Result<(), WShortError>>,
     rx: mpsc::Receiver<Command>,
+    host_runtime: tokio::runtime::Handle,
+    host_tasks: Arc<HostTaskTracker>,
 ) -> Result<(), WShortError> {
     static INIT_PLATFORM: std::sync::Once = std::sync::Once::new();
     INIT_PLATFORM.call_once(|| {
@@ -341,7 +514,10 @@ fn run_plugin_thread(
         .map_err(|e| init_failed("create tokio runtime", e))?;
 
     tokio_runtime.block_on(async move {
-        let limits = spec.limits.clone().unwrap_or_else(|| config.default_limits.clone());
+        let limits = spec
+            .limits
+            .clone()
+            .unwrap_or_else(|| config.default_limits.clone());
 
         let loader = std::rc::Rc::new(PluginModuleLoader::new(
             spec.root.clone(),
@@ -401,9 +577,6 @@ fn run_plugin_thread(
         }
 
         let activation = async {
-            let mut generation = 1;
-            let _ = generation;
-
             if !state.arm_watchdog() {
                 return Err(terminated(&id, TerminationReason::Timeout));
             }
@@ -412,15 +585,19 @@ fn run_plugin_thread(
                 return Err(init_failed("arm watchdog", "watchdog channel closed"));
             }
 
+            let plugin_context = PluginContext::new(
+                id.clone(),
+                spec.permissions.clone(),
+                Arc::clone(&config.host),
+                host_runtime.clone(),
+                Arc::clone(&host_tasks),
+                Arc::clone(&spec.state_quota),
+                state.cancel_receiver(),
+            );
             {
-                let mut op_state = js.op_state();
+                let op_state = js.op_state();
                 let mut op_state = op_state.borrow_mut();
-                op_state.put(crate::context::PluginContext {
-                    id: id.clone(),
-                    permissions: spec.permissions.clone(),
-                    host: Arc::clone(&config.host),
-                    cancel: state.cancel_receiver(),
-                });
+                op_state.put(plugin_context.clone());
             }
 
             bootstrap::bootstrap(&mut js)?;
@@ -447,35 +624,32 @@ fn run_plugin_thread(
                 .await
                 .map_err(|error| init_failed("evaluate module", error))?;
 
-            let namespace = js.get_module_namespace(module_id).map_err(|error| {
-                init_failed("module namespace", error)
-            })?;
-
-            let context = PermissionSet::first_party();
-            let _ = context;
+            let namespace = js
+                .get_module_namespace(module_id)
+                .map_err(|error| init_failed("module namespace", error))?;
 
             if let Some(_on_activate) = get_export(&mut js, &namespace, "onActivate") {
-                let result = call_export(
-                    &mut js,
-                    &namespace,
-                    "onActivate",
-                    serde_json::Value::Null,
-                )
-                .await;
+                let result =
+                    call_export(&mut js, &namespace, "onActivate", serde_json::Value::Null).await;
                 if let Err(error) = result {
-                    let _ = context;
                     return Err(error);
                 }
+                drain_host_tasks(
+                    &mut js,
+                    &plugin_context,
+                    tokio::time::Instant::now() + limits.activation_timeout,
+                )
+                .await?;
             }
 
-            Ok((js, namespace))
+            Ok((js, namespace, plugin_context))
         }
         .await;
 
         let disarmed = state.disarm_watchdog();
         watchdog.disarm(1);
 
-        let (mut js, namespace) = match activation {
+        let (mut js, namespace, plugin_context) = match activation {
             Ok(value) if disarmed && !state.is_terminated() => value,
             Ok(_) => {
                 let _ = activation_tx.send(Err(terminated(&id, TerminationReason::Timeout)));
@@ -505,6 +679,7 @@ fn run_plugin_thread(
             watchdog,
             id.clone(),
             limits.clone(),
+            plugin_context,
         )
         .await;
 
@@ -518,9 +693,10 @@ async fn command_loop(
     namespace: v8::Global<v8::Object>,
     mut rx: mpsc::Receiver<Command>,
     state: Arc<PluginState>,
-    mut watchdog: Watchdog,
+    watchdog: Watchdog,
     id: PluginId,
     limits: RuntimeLimits,
+    plugin_context: PluginContext,
 ) -> Result<(), WShortError> {
     let mut cancel = state.cancel_receiver();
     let mut generation = 1_u64;
@@ -531,7 +707,14 @@ async fn command_loop(
                 let Some(command) = command else { break; };
                 match command {
                     Command::Shutdown { reply } => {
-                        let _ = reply.send(Ok(Value::Null));
+                        generation += 1;
+                        let armed = state.arm_watchdog() && watchdog.arm(generation, limits.deactivate_timeout);
+                        if !armed { state.terminate(TerminationReason::Shutdown); }
+                        plugin_context.set_phase(PluginPhase::Deactivating);
+                        let result = deactivate_export(js, &namespace, &plugin_context, limits.deactivate_timeout, &state).await;
+                        state.disarm_watchdog();
+                        watchdog.disarm(generation);
+                        let _ = reply.send(result.map(|_| Value::Null));
                         break;
                     }
                     Command::Eval { code, reply } => {
@@ -546,7 +729,11 @@ async fn command_loop(
                             break;
                         }
 
-                        let result = eval_js(js, &code).await;
+                        let deadline = tokio::time::Instant::now() + limits.command_timeout;
+                        let result = match eval_js(js, &code).await {
+                            Ok(value) => drain_host_tasks(js, &plugin_context, deadline).await.map(|()| value),
+                            Err(error) => Err(error),
+                        };
                         let disarmed = state.disarm_watchdog();
                         watchdog.disarm(generation);
 
@@ -568,7 +755,11 @@ async fn command_loop(
                             break;
                         }
 
-                        let result = call_export(js, &namespace, &method, params).await;
+                        let deadline = tokio::time::Instant::now() + limits.command_timeout;
+                        let result = match call_export(js, &namespace, &method, params).await {
+                            Ok(value) => drain_host_tasks(js, &plugin_context, deadline).await.map(|()| value),
+                            Err(error) => Err(error),
+                        };
                         let disarmed = state.disarm_watchdog();
                         watchdog.disarm(generation);
 
@@ -611,6 +802,69 @@ async fn eval_js(js: &mut JsRuntime, code: &str) -> Result<Value, WShortError> {
         .await
         .map_err(|error| script_failed(error))?;
     value_to_json(js, value)
+}
+
+async fn drain_host_tasks(
+    js: &mut JsRuntime,
+    context: &PluginContext,
+    deadline: tokio::time::Instant,
+) -> Result<(), WShortError> {
+    loop {
+        if context.host_tasks.count() == 0 {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return Ok(());
+            }
+            tokio::time::timeout(remaining, js.run_event_loop(Default::default()))
+                .await
+                .map_err(|_| WShortError::OutstandingHostOps {
+                    plugin: context.id.to_string(),
+                })?
+                .map_err(script_failed)?;
+            return Ok(());
+        }
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(WShortError::OutstandingHostOps {
+                plugin: context.id.to_string(),
+            });
+        }
+        tokio::select! {
+            result = js.run_event_loop(Default::default()) => result.map_err(script_failed)?,
+            empty = context.host_tasks.wait_empty(remaining) => {
+                if !empty { return Err(WShortError::OutstandingHostOps { plugin: context.id.to_string() }); }
+            }
+        }
+    }
+}
+
+async fn deactivate_export(
+    js: &mut JsRuntime,
+    namespace: &v8::Global<v8::Object>,
+    context: &PluginContext,
+    timeout: Duration,
+    state: &PluginState,
+) -> Result<(), WShortError> {
+    context.set_phase(PluginPhase::Deactivating);
+    if get_export(js, namespace, "onDeactivate").is_none() {
+        return Ok(());
+    }
+    let deadline = tokio::time::Instant::now() + timeout;
+    match tokio::time::timeout(timeout, async {
+        call_export(js, namespace, "onDeactivate", Value::Null).await?;
+        drain_host_tasks(js, context, deadline).await
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(_) => {
+            state.terminate(TerminationReason::Timeout);
+            Err(WShortError::Timeout {
+                ms: timeout.as_millis() as u64,
+                op: "plugin onDeactivate".to_owned(),
+            })
+        }
+    }
 }
 
 fn get_export(
@@ -656,8 +910,7 @@ async fn call_export(
 
         let mut args = Vec::with_capacity(arg_values.len());
         for arg in arg_values {
-            let value = serde_v8::to_v8(scope, &arg)
-                .map_err(|error| script_failed(error))?;
+            let value = serde_v8::to_v8(scope, &arg).map_err(|error| script_failed(error))?;
             args.push(v8::Global::new(scope, value));
         }
 
@@ -680,4 +933,26 @@ fn value_to_json(js: &mut JsRuntime, value: v8::Global<v8::Value>) -> Result<Val
         return Ok(Value::Null);
     }
     serde_v8::from_v8(scope, value).map_err(|error| script_failed(error))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod worker_completion_tests {
+    use super::*;
+
+    #[test]
+    fn worker_exit_guard_signals_completion_during_unwind() {
+        let completion = WorkerCompletion::new();
+        let before = active_worker_count();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe({
+            let completion = Arc::clone(&completion);
+            move || {
+                let _guard = WorkerExitGuard::new(completion);
+                panic!("test panic");
+            }
+        }));
+        assert!(result.is_err());
+        assert!(completion.is_done());
+        assert_eq!(active_worker_count(), before);
+    }
 }

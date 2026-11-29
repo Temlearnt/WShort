@@ -86,6 +86,24 @@ Test total: **72** (`cargo test --workspace`). Batas implementasi lengkap ada di
 | WS-209 | Batas heap (jika API tersedia) | WS-201 | 0.5 | OOM plugin tidak mematikan app |
 | WS-210 | Benchmark init/load/eval | WS-205 | 0.5 | Angka masuk `RESULTS.md` |
 
+### Status M2 (2026-11-29)
+
+| ID | Status | Bukti / catatan |
+|---|---|---|
+| WS-201 | DONE | Isolate `deno_core` per plugin, worker thread, extension dan lifecycle lokal diuji |
+| WS-202 | WIP | Handle final-path, baca dari handle terverifikasi, dan hook race deterministik diuji lokal; junction Windows belum diverifikasi |
+| WS-203 | DONE | Transpile TypeScript lewat `deno_ast`; test loader TypeScript lulus |
+| WS-204 | DONE | Cache memakai content hash dari byte modul yang dibaca dari handle |
+| WS-205 | TODO | Snapshot ditunda sampai build dan benchmark Windows tersedia |
+| WS-206 | DONE | Command dan event loop berjalan di worker per isolate; host-op memakai channel async |
+| WS-207 | DONE | Test 100 siklus load/unload; tidak ada worker tertinggal dan RSS dalam toleransi lokal |
+| WS-208 | WIP | Termination dan completion signaling diuji lokal; `terminate_execution` Windows belum diverifikasi |
+| WS-209 | WIP | Heap limit dan termination callback diimplementasikan; isolasi OOM belum diuji di Windows |
+| WS-210 | TODO | Benchmark init/load/eval belum dicatat di `RESULTS.md` |
+
+Perintah verifikasi lokal terakhir: `cargo test -p wshort-domain -p wshort-runtime` dan
+`cargo check --workspace --all-targets`. Rincian batas platform ada di `STATUS.md`.
+
 ## M3 — Bridge (10 d)
 
 | ID | Task | Dep | Est | DoD |
@@ -228,7 +246,7 @@ Test total: **72** (`cargo test --workspace`). Batas implementasi lengkap ada di
 | WS-1106 | `onActivate`/`onDeactivate` + timeout | WS-1105 | 1.0 | Timeout 3 s |
 | WS-1107 | Strike/quarantine/disabled | WS-1106 | 1.0 | 3 strike → disabled |
 | WS-1108 | Permission UI + revoke | WS-1107 | 1.0 | Revoke langsung berlaku |
-| WS-1109 | Isolate per plugin (fase 2) | WS-207 | 2.0 | Crash terisolasi |
+| WS-1109 | Batas proses terpisah untuk plugin berisiko tinggi (opsional; isolate per plugin sudah di M2) | WS-207 | 2.0 | Crash/OOM proses terisolasi |
 | WS-1110 | Plugin contoh `caption-pro` | WS-1106 | 2.0 | End-to-end |
 | WS-1111 | CLI `wshort plugin check` | WS-1101 | 1.0 | Typecheck + lint |
 

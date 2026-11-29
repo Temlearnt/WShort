@@ -1,14 +1,12 @@
 //! `deno_core` ops exposed to plugin JavaScript.
-//!
-//! The ops are registered by the extension in `ext.rs`. They read the plugin
-//! identity from `OpState`; JavaScript never supplies it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use deno_core::{op2, OpState};
+use serde_json::Value;
 
-use crate::context::PluginContext;
+use crate::context::{HostMethod, PluginContext, PluginPhase};
 use crate::protocol::{RpcRequest, RpcResponse};
 
 #[op2(fast)]
@@ -32,33 +30,136 @@ pub async fn op_wshort_rpc(
         };
         state.try_borrow::<PluginContext>().cloned()
     };
-
     let Some(context) = context else {
         return RpcResponse::error("WSH-RT-0504", "plugin context is missing");
     };
 
-    let mut cancel = context.cancel.clone();
-    if *cancel.borrow() {
+    let Some(descriptor) = HostMethod::parse(&request.method) else {
+        return RpcResponse::error(
+            "WSH-RT-0509",
+            format!("unknown host method: {}", request.method),
+        );
+    };
+    if *context.cancel.borrow() {
         return RpcResponse::error("WSH-RT-0502", "plugin runtime terminated");
     }
-
-    let call = context.host.call(
-        context.id.clone(),
-        context.permissions.clone(),
-        request.method,
-        request.params,
-        cancel.clone(),
-    );
-
-    tokio::select! {
-        result = call => {
-            match result {
-                Ok(value) => RpcResponse::ok(value),
-                Err(error) => RpcResponse::error(error.code(), error.to_string()),
-            }
-        }
-        _ = cancel.changed() => {
-            RpcResponse::error("WSH-RT-0502", "plugin runtime terminated")
+    if let Some(permission) = descriptor.permission {
+        if !context.permissions.allows(permission) {
+            return RpcResponse::error(
+                "WSH-SEC-0703",
+                format!(
+                    "permission denied for {permission:?} (plugin {})",
+                    context.id
+                ),
+            );
         }
     }
+    if context.phase() == PluginPhase::Deactivating && !descriptor.allowed_in_deactivate {
+        return RpcResponse::error(
+            "WSH-SEC-0703",
+            format!(
+                "method {} is not allowed during deactivation (plugin {})",
+                request.method, context.id
+            ),
+        );
+    }
+
+    let context_for_task = context.clone();
+    let method = descriptor.method;
+    let params = request.params;
+    let method_name = request.method;
+    let work = async move {
+        if *context_for_task.cancel.borrow() {
+            return Err(wshort_domain::WShortError::RuntimeTerminated {
+                plugin: context_for_task.id.to_string(),
+                reason: "plugin runtime terminated before host dispatch".to_owned(),
+            });
+        }
+        if matches!(
+            method,
+            HostMethod::PluginStateGet | HostMethod::PluginStateSet | HostMethod::PluginStateDelete
+        ) {
+            let _serial = context_for_task.state_serial.lock().await;
+            if !context_for_task.state_quota.check_rate() {
+                return Err(wshort_domain::WShortError::PluginStateQuotaExceeded {
+                    plugin: context_for_task.id.to_string(),
+                    detail: "500 operations per rolling 60 seconds".to_owned(),
+                });
+            }
+            let key = state_key(&params, &context_for_task.id)?;
+            let value = if method == HostMethod::PluginStateSet {
+                params.get("value").cloned()
+            } else {
+                None
+            };
+            if let Some(value) = &value {
+                if let Err(detail) = context_for_task.state_quota.check_set(&key, value) {
+                    return Err(wshort_domain::WShortError::PluginStateQuotaExceeded {
+                        plugin: context_for_task.id.to_string(),
+                        detail,
+                    });
+                }
+            }
+            let result = context_for_task
+                .host
+                .call(
+                    context_for_task.id.clone(),
+                    context_for_task.permissions.clone(),
+                    method,
+                    params,
+                )
+                .await;
+            if result.is_ok() {
+                if let Some(value) = value {
+                    context_for_task.state_quota.commit_set(key.clone(), &value);
+                }
+                if method == HostMethod::PluginStateDelete {
+                    context_for_task.state_quota.commit_delete(&key);
+                }
+            }
+            result
+        } else {
+            context_for_task
+                .host
+                .call(
+                    context_for_task.id.clone(),
+                    context_for_task.permissions.clone(),
+                    method,
+                    params,
+                )
+                .await
+        }
+    };
+
+    let mut cancel = context.cancel.clone();
+    let response = context.host_tasks.spawn(&context.host_runtime, work);
+    if *cancel.borrow() {
+        return RpcResponse::error(
+            "WSH-RT-0502",
+            format!("plugin runtime terminated; host operation {method_name} may still complete"),
+        );
+    }
+    tokio::select! {
+        result = response => match result {
+            Ok(Ok(value)) => RpcResponse::ok(value),
+            Ok(Err(error)) => RpcResponse::error(error.code(), error.to_string()),
+            Err(_) => RpcResponse::error("WSH-RT-0501", "host operation task exited without a response"),
+        },
+        _ = cancel.changed() => RpcResponse::error("WSH-RT-0502", format!("plugin runtime terminated; host operation {method_name} may still complete")),
+    }
+}
+
+fn state_key(
+    params: &Value,
+    plugin: &crate::context::PluginId,
+) -> Result<String, wshort_domain::WShortError> {
+    params
+        .get("key")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| wshort_domain::WShortError::PluginStateQuotaExceeded {
+            plugin: plugin.to_string(),
+            detail: "plugin.state.* requires a non-empty key".to_owned(),
+        })
 }

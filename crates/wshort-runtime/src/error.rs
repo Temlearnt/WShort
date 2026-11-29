@@ -26,6 +26,7 @@ pub(crate) fn terminated(plugin: &PluginId, reason: TerminationReason) -> WShort
     }
 }
 
+#[cfg(test)]
 pub(crate) fn resolve_denied(specifier: impl Display, reason: impl Display) -> WShortError {
     WShortError::ModuleResolveDenied {
         specifier: specifier.to_string(),

@@ -3,7 +3,7 @@
 //! M2 provides one isolate per plugin, each on its own OS thread. See
 //! `docs/ADR/0015-per-plugin-isolate.md` for the design.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod bootstrap;
 mod cache;
@@ -12,19 +12,23 @@ mod error;
 mod ext;
 mod loader;
 mod ops;
+#[allow(unsafe_code)]
+mod path_handle;
 mod plugin;
 mod protocol;
 mod runtime;
 mod watchdog;
 
 pub use context::{
-    HostDispatcher, HostFuture, PermissionSet, PluginContext, PluginId,
+    HostDispatcher, HostFuture, HostMethod, HostMethodDescriptor, HostPermission, HostTaskTracker,
+    PermissionSet, PluginContext, PluginId, PluginPhase, PluginStateQuota, HOST_METHODS,
 };
-pub use protocol::{RpcError, RpcRequest, RpcResponse};
 pub use plugin::PluginHandle;
-pub use runtime::{
-    PluginSpec, RuntimeConfig, RuntimeHandle, RuntimeLimits,
-};
 pub use plugin::TerminationReason;
+pub use protocol::{RpcError, RpcRequest, RpcResponse};
+pub use runtime::{
+    PluginSpec, QuarantineCause, RuntimeConfig, RuntimeHandle, RuntimeLimits, ShutdownReport,
+    ShutdownStatus,
+};
 
 pub const CRATE_NAME: &str = "wshort-runtime";

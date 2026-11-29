@@ -11,7 +11,7 @@ abstraction layer, plugin system, error handling, performance, dan testing.
 
 | Opsi | Kelebihan | Kekurangan | Verdict |
 |---|---|---|---|
-| `deno_core` (V8) | TS via `deno_ast`, ekosistem modern, `op2` async, snapshot, banyak dipakai produk embed | Binary besar (~25–40 MB), build V8 berat, satu isolate = satu thread | **Dipilih** |
+| `deno_core` (V8) | TS via `deno_ast`, ekosistem modern, `op2` async, satu isolate per plugin | Binary besar (~25–40 MB), build V8 berat; satu isolate memakai satu worker thread | **Dipilih** |
 | Node.js sidecar | Ekosistem npm penuh | Proses terpisah, IPC, startup lambat, memori besar, kontrol sandbox lemah | Ditolak |
 | QuickJS (`rquickjs`) | Kecil, mudah di-embed, isolasi murah per plugin | Ekosistem TS lemah, performa rendah, JIT tidak ada | Cadangan untuk isolasi fase 2 |
 | Boa (Rust JS engine) | Murni Rust, mudah di-audit | Belum cukup matang untuk produksi | Ditolak |
@@ -26,7 +26,7 @@ stateDiagram-v2
   Initialized --> Running: run_event_loop
   Running --> Running: dispatch op / resolve promise
   Running --> Draining: shutdown requested
-  Draining --> Stopped: plugin onDeactivate selesai (timeout 1s/plugin)
+  Draining --> Stopped: onDeactivate selesai (3s/plugin), terminate lalu grace 1s
   Running --> Terminated: hard timeout / fatal error
   Terminated --> Stopped: isolate dropped
   Stopped --> [*]
@@ -67,8 +67,9 @@ impl ModuleLoader for WshortLoader {
     fn resolve(&self, specifier: &str, referrer: &str, _kind: ResolutionKind) -> Result<ModuleSpecifier> {
         // 1. Tolak skema selain file:/wshort:/plugin:
         // 2. "wshort:*" → modul SDK internal (dari snapshot, read-only)
-        // 3. path relatif → resolve terhadap root plugin, lalu canonicalize
-        // 4. Tolak jika hasil canonicalize keluar dari root plugin (path traversal)
+        // 3. resolve relatif terhadap root plugin
+        // 4. saat load, buka handle dan cocokkan final path dengan final path root
+        // 5. baca bytes dari handle yang sama; jangan buka ulang lewat path
         // 5. Tolak jika ekstensi bukan .ts/.js/.json
     }
 }
@@ -128,9 +129,10 @@ menampilkan `trace_id`.
 | Loop JS sinkron (`while(true)`) | **Tidak bisa** dihentikan dengan cancellation kooperatif |
 | Solusi hard | `Isolate::terminate_execution()` → runtime harus dibuang & dibuat ulang |
 
-Konsekuensi yang harus diterima: satu plugin dengan infinite loop mematikan **semua** plugin
-di isolate yang sama (lihat §4.6). Ini alasan kuat untuk isolasi per-plugin di fase 2.
-`terminate_execution` adalah operasi kasar; setelahnya state isolate tidak bisa dipercaya.
+Konsekuensinya, infinite loop menghentikan worker dan isolate plugin tersebut melalui
+`terminate_execution`; plugin lain memakai isolate terpisah. Operasi ini kasar; state isolate
+tidak bisa dipercaya dan ID tetap dikarantina sampai worker serta task host selesai.
+Isolate melindungi heap dan global JS antar-plugin, tetapi tidak memberi batas proses atau OS.
 
 ## 1.8 Memory
 
@@ -352,18 +354,21 @@ pub enum Permission {
     DocumentRead, DocumentWrite, DocumentStructure,
     FsRead(PathScope), FsWrite(PathScope),
     NetFetch(HostAllowlist),
-    Clipboard, Settings, NativeRaw,
+    Clipboard, SettingsRead, SettingsWrite, PluginState, NativeRaw,
 }
 ```
 
 Prinsip:
-- Permission diminta di manifest, **ditampilkan saat instalasi**, dan bisa dicabut user.
+- Grant diputuskan host dari konfigurasi/persetujuan user; manifest plugin hanya meminta grant.
+  Grant imutabel selama load; mencabutnya mengharuskan unload/reload.
+- `plugin.state.*` terpisah dari `settings.*` global; namespace state berasal dari ID runtime,
+  dengan batas 4 MiB dan 500 operasi per 60 detik.
 - Pengecekan dilakukan **di Rust** pada setiap op (bukan di SDK JS). SDK JS hanya untuk
   ergonomi & type safety; ia bisa dibypass oleh plugin yang memanggil `Deno.core.ops`
   langsung — jadi gate wajib di host.
 - `NativeRaw` (akses `DocumentOp::Raw`) adalah permission paling berbahaya; default tidak
   diberikan, dan op `Raw` memakai allowlist method (bukan "apa saja").
-- Permission tersimpan per-plugin + hash manifest; perubahan manifest → minta ulang.
+- Satu descriptor table typed mengatur method, grant, dispatch, dan izin saat `Deactivating`.
 
 ## 3.6 Isolasi: batas nyata
 
@@ -373,10 +378,10 @@ Prinsip:
 | Satu isolate per plugin | Heap, globals, crash | Proses (masih bisa OOM bersama), filesystem |
 | Satu proses per plugin | Semua di atas + crash & OOM | Biaya IPC & memori |
 
-**Fase 1: satu isolate.** Hanya plugin first-party/tepercaya. Ini harus dinyatakan jelas
-di UI dan dokumentasi; jangan menyebutnya "sandbox".
-**Fase 2 (M11):** isolate per plugin untuk plugin pihak ketiga; opsi proses terpisah untuk
-plugin berisiko tinggi. Keputusan akhir setelah POC memori & latency.
+**Implementasi saat ini:** satu isolate dan worker thread per plugin (ADR-0015). Ini membatasi
+heap, global JS, dan crash/termination ke plugin tersebut. Jangan menyebutnya sandbox OS:
+plugin masih berbagi proses dan hak akses OS WShort. Opsi proses terpisah tetap menjadi
+pertahanan tambahan untuk plugin berisiko tinggi setelah pengukuran memori dan latency.
 
 ---
 

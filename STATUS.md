@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-11-28. Evidence labels: `[REAL]` implemented and covered by tests,
+Last updated: 2026-11-29. Evidence labels: `[REAL]` implemented and covered by tests,
 `[STUB]` compiles but does nothing, `[DOC]` design only, `[WINDOWS]` cannot run on this
 machine (macOS), `[LIMIT]` known limitation.
 
@@ -22,9 +22,13 @@ machine (macOS), `[LIMIT]` known limitation.
 | Composition root: ordered start, reverse shutdown, rollback | `[REAL]` | 4 tests including failure rollback |
 | Safe mode (`--safe-mode`) | `[REAL]` | ignores user config, verified end-to-end with a broken config |
 | `wshort doctor` (human + JSON, exit 0/1/2) | `[REAL]` | 4 tests; verified against missing/valid/broken config |
+| Plugin runtime (`deno_core`, local behavior) | `[REAL]` | 18 runtime tests: lifecycle/reaper, host-op drain, quotas, permission gates, path handle checks, 100 load/unload cycles |
+| Plugin runtime (Windows termination + path jail) | `[WINDOWS]` | full Windows runtime test blocked by the prebuilt V8 download; final-path/junction verification remains pending |
 
-Total: **72 tests**, `cargo clippy --workspace --all-targets` with `unwrap_used`,
-`expect_used`, `panic` denied in library code.
+The previously reported M1 baseline was **72 tests**. The latest targeted M2 run passed
+**18 runtime tests** and **9 domain tests**; `cargo check --workspace --all-targets` also passed.
+This is not a newly recomputed workspace-wide test total. Library crates deny `unwrap_used`,
+`expect_used`, and `panic`.
 
 ## Deliberately not implemented yet
 
@@ -33,7 +37,6 @@ Total: **72 tests**, `cargo clippy --workspace --all-targets` with `unwrap_used`
 | Tauri shell (tray, single instance, window) | `[DOC]` | WS-108 deferred to M4; adds a heavy build to a headless macOS environment and cannot be verified without a display |
 | Word COM adapter | `[WINDOWS]` | needs Windows + desktop Word (M6); `doctor` reports `skip` |
 | `WH_KEYBOARD_LL` hook + context gate | `[WINDOWS]` | needs Windows (M6) |
-| Plugin runtime (`deno_core`) | `[DOC]` | M2 |
 | JSON-RPC bridge, local API server | `[DOC]` | M3 |
 | Office.js add-in | `[DOC]` | M7 |
 | SQLite cache | `[DOC]` | M9; config is the only persistence needed today |
@@ -61,4 +64,11 @@ Total: **72 tests**, `cargo clippy --workspace --all-targets` with `unwrap_used`
 
 ## Next
 
-M2 (Deno core) runtime dasar selesai di `wshort-runtime`: isolate per plugin, loader, transpile, host bridge, timeout, dan heap limit. Masih perlu verifikasi Windows untuk benchmark, path jail, terminate, heap limit, dan snapshot. Lanjut M3 host ops atau WS-108.
+M2 runtime memiliki isolate per plugin, host-op request/response, worker/task-host tracking,
+drain, quarantine/reaper, dan handle-based loader. Tes lokal runtime lulus. Modul handle-path
+lolos type-check terisolasi untuk target Windows. Kompilasi silang runtime Windows terhambat
+unduhan archive prebuilt V8 dari GitHub. Verifikasi Windows untuk
+`terminate_execution` dan path jail (final path handle + junction) **belum lulus/belum
+dijalankan**; jangan tandai dua kemampuan itu `[REAL]` sebelum tes Windows tersebut lulus.
+Hard link tidak terdeteksi. Update/uninstall plugin perlu unload lebih dulu karena root handle
+Windows tidak berbagi delete. Lanjut verifikasi Windows dan benchmark sebelum klaim produksi.

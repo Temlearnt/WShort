@@ -1,0 +1,39 @@
+# Changelog
+
+Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
+[`docs/VERSIONING.md`](docs/VERSIONING.md).
+
+## Unreleased
+
+### Added
+
+- Runtime plugin memakai isolate dan worker tersendiri, cancellation-safe load reservation,
+  worker completion signaling, pelacakan task host yang tetap berjalan setelah waiter dibatalkan,
+  karantina ID, dan reaper untuk pemulihan terlambat.
+- Shutdown runtime async, paralel, idempoten, serta menghasilkan status per plugin
+  (`Clean`, `Forced`, atau `Quarantined`).
+- Host method memakai descriptor table bertipe dan grant dari host. `plugin.state.*` terpisah
+  dari `settings.*`, identitas namespace berasal dari konteks plugin, dan state memiliki batas
+  ukuran serta laju operasi.
+- Path jail memverifikasi final path dari handle OS dan membaca byte modul dari handle yang sama.
+- Error runtime stabil untuk konflik ID, karantina, kapasitas runtime, method host tidak dikenal,
+  operasi host tertunda, dan shutdown.
+
+### Changed
+
+- `WSH-RT-0506` kini berarti `PluginQuarantined`; `OutstandingHostOps` memakai
+  `WSH-RT-0507`.
+- Kontrak plugin mendokumentasikan request/response tanpa background task plugin. Host-op yang
+  sudah dimulai tetap berjalan setelah waiter dibatalkan; error pembatalan tidak menjamin mutasi
+  belum terjadi.
+- Update atau uninstall plugin di Windows mensyaratkan unload karena root handle menahan
+  penghapusan/rename selama plugin hidup.
+
+### Validation
+
+- Lulus: `cargo test -p wshort-domain -p wshort-runtime` (9 tes domain dan 18 tes runtime).
+- Lulus: `cargo check --workspace --all-targets` dan `git diff --check`.
+- Tes lokal mencakup 100 siklus load/unload, host-op drain, promise yang tidak settle, cancellation,
+  karantina/reaper, kuota, permission gate, dan shutdown bersamaan dengan call.
+- Verifikasi Windows untuk `terminate_execution` serta final-path/junction path jail masih
+  tertunda. Jangan mengklaim keduanya terverifikasi produksi sampai tes Windows lulus.

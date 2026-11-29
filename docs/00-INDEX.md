@@ -1,8 +1,7 @@
 # WShort — Technical Blueprint (Index)
 
-> Status: **PLANNING / PRE-IMPLEMENTATION**.
-> Tidak ada fitur di dokumen ini yang boleh diklaim "sudah berfungsi" sebelum lulus acceptance
-> criteria di `ROADMAP.md` dan tercatat di `TASKS.md`.
+> Dokumen blueprint ini berisi rancangan dan acceptance criteria. Status fitur yang sudah
+> diimplementasikan harus mengikuti `../STATUS.md`, bukan disimpulkan dari blueprint ini.
 
 > Status implementasi terkini: lihat `../STATUS.md` (batas nyata antara
 > yang sudah berjalan dan yang masih desain).
@@ -65,8 +64,12 @@ SECURITY.md            ← threat model, permission, batas sandbox (jujur)
 ROADMAP.md             ← M0–M13 (12 poin each), PoC, metrik, risiko
 TASKS.md               ← WS-xxx + dependency graph + DoD
 CONTRIBUTING.md        ← konvensi engineering & gate CI
-ADR/                   ← 12 Architecture Decision Records
+VERSIONING.md          ← format tag Git `V-MAJOR.MINOR.PATCH.BUILD` dan deskripsi rilis
+ADR/                   ← Architecture Decision Records
 ```
+
+Riwayat perubahan: `../CHANGELOG.md`. Format tag dan checklist deskripsi rilis:
+`VERSIONING.md`.
 
 ## 4. Decision register
 
@@ -74,10 +77,10 @@ ADR/                   ← 12 Architecture Decision Records
 |---|---|---|---|
 | D1 | Dual document host, satu kontrak logis | Satu jalur untuk semua | Tidak ada API yang menutup semua platform |
 | D2 | LL hook + context gate | `RegisterHotKey`, Raw Input, Office.js | Hanya LL hook yang bisa swallow ter-scope |
-| D3 | `deno_core` satu isolate | Node, QuickJS, Boa | V8+TS+ekosistem; QuickJS untuk fase 2 |
+| D3 | `deno_core` dengan isolate per plugin | Node, QuickJS, Boa | V8+TS+ekosistem; batas heap dan worker per plugin |
 | D4 | JSON-RPC 2.0 | REST lokal, gRPC, biner | Debuggable, standar, biaya adaptor rendah |
 | D5 | Field `SEQ`/`STYLEREF` | Hitung nomor sendiri | Word yang renumber; correctness |
-| D6 | Satu isolate (fase 1) | Isolate/proses per plugin | Memori & kompleksitas; dievaluasi di M11 |
+| D6 | Isolate dan worker per plugin (ADR-0015) | Satu isolate bersama; proses terpisah | Isolasi heap/crash; proses terpisah tetap opsi untuk plugin berisiko tinggi |
 | D7 | TOML (user) + JSON (mesin) | Satu format | Ergonomi edit vs ekosistem schema |
 | D8 | Loopback HTTP + token | Named pipe, shared memory | Add-in hanya HTTP(S)/WS |
 | D9 | Command pattern + registry | Event bus sebagai jalur eksekusi | Audit, undo, replay |
