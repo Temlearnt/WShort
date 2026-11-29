@@ -1,5 +1,27 @@
 // Minimal plugin-facing API for M2.
 //
+// Types are documented with JSDoc so editors can provide completion without a
+// TypeScript build step.
+
+/**
+ * @typedef {Object} RpcRequest
+ * @property {string} method
+ * @property {unknown} [params]
+ */
+
+/**
+ * @typedef {Object} RpcError
+ * @property {string} code
+ * @property {string} message
+ * @property {unknown} [data]
+ */
+
+/**
+ * @typedef {Object} RpcResponse
+ * @property {unknown} [result]
+ * @property {RpcError} [error]
+ */
+//
 // This module is evaluated during bootstrap. It captures the private ops before
 // the bootstrap script removes `Deno` from the global object, so the closures
 // remain usable after the raw bridge is gone.
@@ -42,6 +64,15 @@ if (typeof queueMicrotask === "undefined") {
   };
 }
 
+/**
+ * Call a host method.
+ *
+ * @param {string} method Non-empty host method name.
+ * @param {unknown} [params] JSON-serializable parameters.
+ * @returns {Promise<unknown>} Host result.
+ * @throws {TypeError} If method or params are invalid.
+ * @throws {Error} If the host returns an error.
+ */
 async function invoke(method, params = {}) {
   if (typeof method !== "string" || method.length === 0) {
     throw new TypeError("wshort:api invoke() requires a non-empty method name");
