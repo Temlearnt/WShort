@@ -26,6 +26,13 @@
 // the bootstrap script removes `Deno` from the global object, so the closures
 // remain usable after the raw bridge is gone.
 
+/**
+ * @typedef {Object} RuntimeOps
+ * @property {(request: RpcRequest) => Promise<RpcResponse>} op_wshort_rpc
+ * @property {(level: number, message: string) => void} op_wshort_log
+ */
+
+/** @type {RuntimeOps} */
 const ops = Deno.core.ops;
 
 function format(args) {
