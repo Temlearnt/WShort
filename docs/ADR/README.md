@@ -17,3 +17,6 @@
 | 0013 | Config watcher: polling + content hash | Accepted |
 | 0014 | JSON Schema dibangkitkan dari tipe Rust | Accepted |
 | 0015 | Satu isolate per plugin | Accepted |
+| 0016 | Bundle `wshort:api` sebagai satu berkas | Accepted |
+| 0017 | SDK tipe-saja dan kontrak `wshort:api` | Accepted |
+| 0018 | Registry method sebagai sumber tunggal | Accepted |

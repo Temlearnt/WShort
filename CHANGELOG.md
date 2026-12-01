@@ -7,6 +7,11 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Added
 
+- `wshort:api` now validates parameters, snapshots them as JSON text before the
+  op, uses an explicit `ok` response discriminator, rate-limits console output,
+  and exposes a frozen `WshortError` class.
+- ADR-0016/0017/0018 cover the JS bundle, SDK type-only contract, and method
+  registry.
 - Frozen benchmark thresholds (`docs/BENCHMARK_THRESHOLDS.toml`), a phase-aware
   `bench-check` gate tool, Windows/macOS runtime CI, and a results ledger.
 - Runtime plugin memakai isolate dan worker tersendiri, cancellation-safe load reservation,

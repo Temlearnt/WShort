@@ -66,7 +66,16 @@ pub async fn op_wshort_rpc(
 
     let context_for_task = context.clone();
     let method = descriptor.method;
-    let params = request.params;
+    const MAX_PARAMS_BYTES: usize = 256 * 1024;
+    if request.params.len() > MAX_PARAMS_BYTES {
+        return RpcResponse::error("WSH-RT-0501", "params exceed size limit");
+    }
+    let params = match serde_json::from_str::<Value>(&request.params) {
+        Ok(value) => value,
+        Err(error) => {
+            return RpcResponse::error("WSH-RT-0501", format!("invalid params JSON: {error}"));
+        }
+    };
     let method_name = request.method;
     let work = async move {
         if *context_for_task.cancel.borrow() {

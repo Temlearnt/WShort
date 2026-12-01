@@ -11,16 +11,21 @@ use serde_json::Value;
 pub struct RpcRequest {
     /// Host method name, for example `"host.ping"`.
     pub method: String,
-    /// Single JSON value. Arrays are passed as separate function arguments by
-    /// the runtime bridge.
-    #[serde(default)]
-    pub params: Value,
+    /// Validated JSON text. The JavaScript side snapshots parameters once and
+    /// sends a string so getters or proxies cannot change them afterwards.
+    #[serde(default = "default_params")]
+    pub params: String,
 }
 
-/// Response envelope. Errors are returned as data so the JavaScript wrapper can
-/// attach a stable `code` property without requiring a custom `JsErrorClass`.
+fn default_params() -> String {
+    "null".to_owned()
+}
+
+/// Response envelope. The explicit `ok` field avoids prototype-pollution
+/// tricks such as adding a global `error` property.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RpcResponse {
+    pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -31,6 +36,7 @@ impl RpcResponse {
     #[must_use]
     pub fn ok(result: Value) -> Self {
         Self {
+            ok: true,
             result: Some(result),
             error: None,
         }
@@ -39,6 +45,7 @@ impl RpcResponse {
     #[must_use]
     pub fn error(code: &str, message: impl Into<String>) -> Self {
         Self {
+            ok: false,
             result: None,
             error: Some(RpcError {
                 code: code.to_owned(),
