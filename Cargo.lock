@@ -3196,6 +3196,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "wshort-bridge-registry"
+version = "0.1.0"
+
+[[package]]
 name = "wshort-config"
 version = "0.1.0"
 dependencies = [

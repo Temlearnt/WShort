@@ -94,6 +94,31 @@ pub enum WShortError {
     #[error("runtime is shutting down")]
     RuntimeShuttingDown,
 
+    #[error("plugin {plugin} requires API version {required}, found {found}")]
+    ApiVersionMismatch {
+        plugin: String,
+        found: u32,
+        required: String,
+    },
+
+    #[error("method {method} requires an idempotency key")]
+    IdempotencyKeyRequired { method: String },
+
+    #[error("idempotency key conflict for method {method}")]
+    IdempotencyKeyConflict { method: String },
+
+    #[error("invalid idempotency key for method {method}: {reason}")]
+    IdempotencyKeyInvalid { method: String, reason: String },
+
+    #[error("idempotency table full for plugin {plugin}")]
+    IdempotencyTableFull { plugin: String },
+
+    #[error("result for method {method} is unknown; check document state before retrying")]
+    IdempotencyUnknown { method: String },
+
+    #[error("stored idempotency result for method {method} is too large to replay")]
+    IdempotencyResultTooLarge { method: String },
+
     #[error("permission denied for {perm} (plugin {plugin})")]
     PermissionDenied { perm: String, plugin: String },
 
@@ -151,6 +176,13 @@ impl WShortError {
             Self::RuntimeUnhealthy => "WSH-RT-0508",
             Self::UnknownHostMethod { .. } => "WSH-RT-0509",
             Self::RuntimeShuttingDown => "WSH-RT-0510",
+            Self::ApiVersionMismatch { .. } => "WSH-RT-0520",
+            Self::IdempotencyKeyRequired { .. } => "WSH-RT-0521",
+            Self::IdempotencyKeyConflict { .. } => "WSH-RT-0522",
+            Self::IdempotencyKeyInvalid { .. } => "WSH-RT-0523",
+            Self::IdempotencyTableFull { .. } => "WSH-RT-0524",
+            Self::IdempotencyUnknown { .. } => "WSH-RT-0525",
+            Self::IdempotencyResultTooLarge { .. } => "WSH-RT-0526",
             Self::PermissionDenied { .. } => "WSH-SEC-0703",
             Self::PluginStateQuotaExceeded { .. } => "WSH-SEC-0704",
             Self::ConfigInvalid { .. } => "WSH-CFG-0601",
@@ -182,12 +214,19 @@ impl WShortError {
             | Self::ConfigInvalid { .. }
             | Self::MigrationFailed { .. }
             | Self::UnsupportedPlatform { .. }
-            | Self::ModuleResolveDenied { .. } => ErrorClass::Configuration,
+            | Self::ModuleResolveDenied { .. }
+            | Self::ApiVersionMismatch { .. }
+            | Self::IdempotencyKeyRequired { .. }
+            | Self::IdempotencyKeyConflict { .. }
+            | Self::IdempotencyKeyInvalid { .. }
+            | Self::IdempotencyResultTooLarge { .. } => ErrorClass::Configuration,
             Self::VerificationFailed { .. } | Self::Internal { .. } => ErrorClass::Bug,
             Self::RuntimeTerminated { .. }
             | Self::RuntimeInitFailed { .. }
             | Self::RuntimeShuttingDown => ErrorClass::Fatal,
-            Self::RuntimeBusy { .. } => ErrorClass::Transient,
+            Self::RuntimeBusy { .. }
+            | Self::IdempotencyTableFull { .. }
+            | Self::IdempotencyUnknown { .. } => ErrorClass::Transient,
             Self::PluginQuarantined { .. } | Self::RuntimeUnhealthy => ErrorClass::RetryableLater,
             Self::OutstandingHostOps { .. } => ErrorClass::Transient,
         }

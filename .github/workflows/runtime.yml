@@ -17,7 +17,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test runtime
-        run: cargo test -p wshort-domain -p wshort-runtime
+        run: cargo test -p wshort-domain -p wshort-runtime -p wshort-bridge-registry
       - name: Build workspace
         run: cargo check --workspace --all-targets
       - name: Check benchmark tool

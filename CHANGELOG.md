@@ -7,6 +7,10 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Added
 
+- Shared `wshort-bridge-registry` crate with exhaustive method descriptors,
+  idempotency policy, API version bounds, and registry consistency tests.
+- New runtime errors `WSH-RT-0520` through `0526` for API version and
+  idempotency failures.
 - `wshort:api` now validates parameters, snapshots them as JSON text before the
   op, uses an explicit `ok` response discriminator, rate-limits console output,
   and exposes a frozen `WshortError` class.
