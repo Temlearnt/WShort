@@ -10,7 +10,7 @@ use crate::error::init_failed;
 pub(crate) const API_JS: &str = include_str!("../js/api.js");
 
 const HIDE_JS: &str = r#"
-for (const key of ["Deno", "__bootstrap", "__infra"]) {
+for (const key of ["Deno", "__bootstrap", "__infra", "WebAssembly"]) {
   try { delete globalThis[key]; } catch (_) {}
 }
 
@@ -29,6 +29,9 @@ if (typeof Deno !== "undefined") {
 }
 if (typeof __bootstrap !== "undefined") {
   throw new Error("__bootstrap leaked after bootstrap");
+}
+if (typeof WebAssembly !== "undefined") {
+  throw new Error("WebAssembly leaked after bootstrap");
 }
 "#;
 
