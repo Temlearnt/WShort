@@ -7,6 +7,8 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Added
 
+- Frozen benchmark thresholds (`docs/BENCHMARK_THRESHOLDS.toml`), a phase-aware
+  `bench-check` gate tool, Windows/macOS runtime CI, and a results ledger.
 - Runtime plugin memakai isolate dan worker tersendiri, cancellation-safe load reservation,
   worker completion signaling, pelacakan task host yang tetap berjalan setelah waiter dibatalkan,
   karantina ID, dan reaper untuk pemulihan terlambat.

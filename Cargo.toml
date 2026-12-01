@@ -12,6 +12,7 @@ members = [
   "crates/wshort-word-com",
   "crates/wshort-word-mock",
   "crates/wshort-input-win",
+  "crates/bench-check",
   "xtask",
 ]
 
