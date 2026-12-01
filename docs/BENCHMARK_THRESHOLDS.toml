@@ -61,6 +61,11 @@ metric = "load 50-file TS, warm cache"
 max_ms = 50
 samples = 30
 
+[console_budget]
+lines_per_second = 1000
+bytes_per_second = 262144
+scope = "per plugin, activation + deactivation + command + microtasks"
+
 [rss_delta]
 baseline = "after 10 warm-up cycles"
 max_percent = 5

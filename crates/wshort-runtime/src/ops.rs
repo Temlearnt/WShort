@@ -10,7 +10,26 @@ use crate::context::{HostMethod, PluginContext, PluginPhase};
 use crate::protocol::{RpcRequest, RpcResponse};
 
 #[op2(fast)]
-pub fn op_wshort_log(level: u32, #[string] message: &str) {
+pub fn op_wshort_log(
+    state: Rc<RefCell<OpState>>,
+    level: u32,
+    #[string] message: &str,
+) {
+    let budget = {
+        let Ok(state) = state.try_borrow() else {
+            return;
+        };
+        state
+            .try_borrow::<PluginContext>()
+            .map(|context| context.log_budget.clone())
+    };
+    let Some(budget) = budget else {
+        return;
+    };
+    if !budget.allow(message.len()) {
+        return;
+    }
+
     match level {
         1 => tracing::warn!(target: "wshort.plugin", "{}", message),
         2 => tracing::error!(target: "wshort.plugin", "{}", message),

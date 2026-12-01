@@ -22,3 +22,5 @@ jobs:
         run: cargo check --workspace --all-targets
       - name: Check benchmark tool
         run: cargo check -p bench-check
+      - name: Generated files clean
+        run: git status --porcelain

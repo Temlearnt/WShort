@@ -41,10 +41,7 @@ const Set_ = Set;
 const hasOwn = Object.hasOwn;
 const stringify = JSON.stringify;
 const freeze = Object.freeze;
-const dateNow = Date.now;
-
 const MAX_PARAMS_BYTES = 256 * 1024;
-const MAX_LOG_LINES_PER_SECOND = 100;
 
 export class WshortError extends Error_ {
   /**
@@ -69,10 +66,6 @@ freeze(WshortError.prototype);
  * @param {RuntimeOps} runtimeOps
  */
 function createApi(runtimeOps) {
-  let logWindow = 0;
-  let logLines = 0;
-  let droppedLines = 0;
-
   function format(args) {
     return args
       .map((value) => {
@@ -86,16 +79,6 @@ function createApi(runtimeOps) {
   }
 
   function emitLog(level, args) {
-    const now = dateNow();
-    if (now - logWindow >= 1000) {
-      logWindow = now;
-      logLines = 0;
-    }
-    if (logLines >= MAX_LOG_LINES_PER_SECOND) {
-      droppedLines += 1;
-      return;
-    }
-    logLines += 1;
     runtimeOps.op_wshort_log(level, format(args));
   }
 
@@ -105,7 +88,6 @@ function createApi(runtimeOps) {
     debug: (...args) => emitLog(0, args),
     warn: (...args) => emitLog(1, args),
     error: (...args) => emitLog(2, args),
-    dropped: () => droppedLines,
   });
 
   try {

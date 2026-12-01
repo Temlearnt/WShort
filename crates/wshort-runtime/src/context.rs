@@ -274,8 +274,7 @@ impl Drop for HostTaskCompletion {
 }
 
 #[derive(Default)]
-pub struct PluginStateQuota {
-    ops: Mutex<VecDeque<Instant>>,
+pub struct PluginStateQuota {    ops: Mutex<VecDeque<Instant>>,
     sizes: Mutex<HashMap<String, usize>>,
 }
 
@@ -324,6 +323,71 @@ impl PluginStateQuota {
     }
 }
 
+/// Host-side token bucket for plugin console output. Time comes from the host
+/// clock, not from JavaScript.
+pub struct LogBudget {
+    state: Mutex<LogBudgetState>,
+    line_limit: usize,
+    byte_limit: usize,
+}
+
+struct LogBudgetState {
+    window_start: Instant,
+    lines: usize,
+    bytes: usize,
+    dropped: u64,
+}
+
+impl Default for LogBudget {
+    fn default() -> Self {
+        Self::new(1000, 256 * 1024)
+    }
+}
+
+impl LogBudget {
+    #[must_use]
+    pub fn new(line_limit: usize, byte_limit: usize) -> Self {
+        Self {
+            state: Mutex::new(LogBudgetState {
+                window_start: Instant::now(),
+                lines: 0,
+                bytes: 0,
+                dropped: 0,
+            }),
+            line_limit,
+            byte_limit,
+        }
+    }
+
+    /// Returns true when the line may be emitted.
+    pub fn allow(&self, bytes: usize) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            return false;
+        };
+        let now = Instant::now();
+        if now.duration_since(state.window_start) >= Duration::from_secs(1) {
+            state.window_start = now;
+            state.lines = 0;
+            state.bytes = 0;
+        }
+        if state.lines >= self.line_limit || state.bytes.saturating_add(bytes) > self.byte_limit {
+            state.dropped = state.dropped.saturating_add(1);
+            return false;
+        }
+        state.lines += 1;
+        state.bytes += bytes;
+        true
+    }
+
+    #[must_use]
+    pub fn dropped(&self) -> u64 {
+        self.state
+            .lock()
+            .map(|state| state.dropped)
+            .unwrap_or_default()
+    }
+}
+
 /// Per-isolate state inserted into deno_core's OpState.
 #[derive(Clone)]
 pub struct PluginContext {
@@ -333,6 +397,7 @@ pub struct PluginContext {
     pub host_runtime: Handle,
     pub host_tasks: Arc<HostTaskTracker>,
     pub state_quota: Arc<PluginStateQuota>,
+    pub log_budget: Arc<LogBudget>,
     pub state_serial: Arc<tokio::sync::Mutex<()>>,
     pub cancel: watch::Receiver<bool>,
     phase: Arc<AtomicU8>,
@@ -355,6 +420,7 @@ impl PluginContext {
             host_runtime,
             host_tasks,
             state_quota,
+            log_budget: Arc::new(LogBudget::default()),
             state_serial: Arc::new(tokio::sync::Mutex::new(())),
             cancel,
             phase: Arc::new(AtomicU8::new(PluginPhase::Active as u8)),

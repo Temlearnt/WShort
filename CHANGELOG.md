@@ -10,6 +10,8 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 - `wshort:api` now validates parameters, snapshots them as JSON text before the
   op, uses an explicit `ok` response discriminator, rate-limits console output,
   and exposes a frozen `WshortError` class.
+- Host-side per-plugin console token bucket (1000 lines/s, 256 KiB/s) covers
+  activation, deactivation, commands, and microtasks.
 - ADR-0016/0017/0018 cover the JS bundle, SDK type-only contract, and method
   registry.
 - Frozen benchmark thresholds (`docs/BENCHMARK_THRESHOLDS.toml`), a phase-aware
