@@ -31,6 +31,13 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 - Path jail memverifikasi final path dari handle OS dan membaca byte modul dari handle yang sama.
 - Error runtime stabil untuk konflik ID, karantina, kapasitas runtime, method host tidak dikenal,
   operasi host tertunda, dan shutdown.
+- Build workspace dari drive Windows mana pun tanpa hak admin: crate `v8` 150.4.0 di-vendor ke
+  `vendor/v8` dan dipakai lewat `[patch.crates-io]`, sehingga symlink direktori `gn_root` lintas
+  drive tidak lagi dibuat (`os error 1314`). `build.rs` ter-vendor menurunkan panic menjadi warning
+  untuk build prebuilt dan tetap gagal jelas saat `V8_FROM_SOURCE` diset.
+- `scripts/sync-vendor-v8.ps1` menyalin ulang vendor dari registry, menerapkan kembali patch,
+  memverifikasi versi ter-pin, dan menjaga lisensi MIT; `vendor/v8/PATCHES.md` mencatat delta.
+- `docs/BUILD.md` (toolchain, batasan symlink lintas drive, re-sync vendor) dan ADR-0019.
 
 ### Changed
 
