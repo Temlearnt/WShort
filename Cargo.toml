@@ -12,7 +12,6 @@ members = [
   "crates/wshort-word-com",
   "crates/wshort-word-mock",
   "crates/wshort-input-win",
-  "crates/wshort-bridge-registry",
   "crates/bench-check",
   "xtask",
 ]
