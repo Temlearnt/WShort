@@ -34,9 +34,7 @@ fn run() -> Result<bool, String> {
                     .map_err(|_| "--phase must be 1 or 2".to_owned())?;
             }
             "--thresholds" => {
-                thresholds = args
-                    .next()
-                    .ok_or("--thresholds requires a path")?;
+                thresholds = args.next().ok_or("--thresholds requires a path")?;
             }
             "--results" => {
                 results = args.next().ok_or("--results requires a path")?;
@@ -49,15 +47,15 @@ fn run() -> Result<bool, String> {
         }
     }
 
-    let threshold_text = fs::read_to_string(&thresholds)
-        .map_err(|error| format!("read {thresholds}: {error}"))?;
-    let result_text = fs::read_to_string(&results)
-        .map_err(|error| format!("read {results}: {error}"))?;
+    let threshold_text =
+        fs::read_to_string(&thresholds).map_err(|error| format!("read {thresholds}: {error}"))?;
+    let result_text =
+        fs::read_to_string(&results).map_err(|error| format!("read {results}: {error}"))?;
 
-    let threshold_value: toml::Value = toml::from_str(&threshold_text)
-        .map_err(|error| format!("parse {thresholds}: {error}"))?;
-    let result_value: serde_json::Value = serde_json::from_str(&result_text)
-        .map_err(|error| format!("parse {results}: {error}"))?;
+    let threshold_value: toml::Value =
+        toml::from_str(&threshold_text).map_err(|error| format!("parse {thresholds}: {error}"))?;
+    let result_value: serde_json::Value =
+        serde_json::from_str(&result_text).map_err(|error| format!("parse {results}: {error}"))?;
 
     let sections = threshold_value
         .as_table()
@@ -74,7 +72,9 @@ fn run() -> Result<bool, String> {
         let config = config
             .as_table()
             .ok_or_else(|| format!("threshold section {section} must be a table"))?;
-        let observed = result_value.get(section).and_then(|value| value.as_object());
+        let observed = result_value
+            .get(section)
+            .and_then(|value| value.as_object());
         let Some(observed) = observed else {
             failures.push(format!("{section}: missing result section"));
             continue;
@@ -98,9 +98,10 @@ fn run() -> Result<bool, String> {
                 continue;
             }
 
-            let Some(limit) = limit.as_float().or_else(|| {
-                limit.as_integer().map(|value| value as f64)
-            }) else {
+            let Some(limit) = limit
+                .as_float()
+                .or_else(|| limit.as_integer().map(|value| value as f64))
+            else {
                 continue;
             };
 

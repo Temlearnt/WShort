@@ -274,7 +274,8 @@ impl Drop for HostTaskCompletion {
 }
 
 #[derive(Default)]
-pub struct PluginStateQuota {    ops: Mutex<VecDeque<Instant>>,
+pub struct PluginStateQuota {
+    ops: Mutex<VecDeque<Instant>>,
     sizes: Mutex<HashMap<String, usize>>,
 }
 

@@ -10,11 +10,7 @@ use crate::context::{HostMethod, PluginContext, PluginPhase};
 use crate::protocol::{RpcRequest, RpcResponse};
 
 #[op2(fast)]
-pub fn op_wshort_log(
-    state: Rc<RefCell<OpState>>,
-    level: u32,
-    #[string] message: &str,
-) {
+pub fn op_wshort_log(state: Rc<RefCell<OpState>>, level: u32, #[string] message: &str) {
     let budget = {
         let Ok(state) = state.try_borrow() else {
             return;
