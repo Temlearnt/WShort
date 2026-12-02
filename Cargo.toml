@@ -43,3 +43,6 @@ panic = "unwind"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+
+[patch.crates-io]
+v8 = { path = "vendor/v8" }
