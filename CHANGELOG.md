@@ -18,6 +18,9 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
   registry.
 - Frozen benchmark thresholds (`docs/BENCHMARK_THRESHOLDS.toml`), a phase-aware
   `bench-check` gate tool, Windows/macOS runtime CI, and a results ledger.
+- `cargo xtask sync-vendor-v8` menggantikan skrip PowerShell untuk sinkronisasi
+  `vendor/v8`, dengan mode `--check`, `--patch-only`, dan `--allow-version-change`.
+  CI memeriksa drift vendor pada Windows dan macOS.
 - Runtime plugin memakai isolate dan worker tersendiri, cancellation-safe load reservation,
   worker completion signaling, pelacakan task host yang tetap berjalan setelah waiter dibatalkan,
   karantina ID, dan reaper untuk pemulihan terlambat.

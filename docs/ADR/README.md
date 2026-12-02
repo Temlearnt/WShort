@@ -20,3 +20,4 @@
 | 0016 | Bundle `wshort:api` sebagai satu berkas | Accepted |
 | 0017 | SDK tipe-saja dan kontrak `wshort:api` | Accepted |
 | 0018 | Registry method sebagai sumber tunggal | Accepted |
+| 0019 | Vendor crate `v8` untuk build Windows lintas drive | Accepted |

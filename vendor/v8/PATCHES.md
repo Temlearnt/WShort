@@ -1,7 +1,8 @@
 # Patches applied to vendor/v8
 
 Source: https://github.com/denoland/rusty_v8
-Crate: v8 150.4.0 (MIT). Original files copied verbatim except `build.rs`.
+Crate: v8 150.4.0 (MIT). Original files copied with LF normalization; only
+`build.rs` has a behavioral change.
 
 ## build.rs — `maybe_symlink_root_dir`
 
@@ -27,18 +28,32 @@ Patched behavior:
   builds from `D:`, `E:`, `F:`, and so on without admin rights.
 - `V8_FROM_SOURCE=1` is not supported by this trimmed vendor copy (it omits
   `v8/` and `third_party/`).
-- `vendor/v8/Cargo.toml` keeps version `150.4.0` on purpose: the prebuilt
-  archive URL is derived from `CARGO_PKG_VERSION`. Never bump it here; re-run
-  `scripts/sync-vendor-v8.ps1` after upgrading `deno_core`.
+- `vendor/v8/Cargo.toml` tracks the version pinned in `Cargo.lock` because the
+  prebuilt archive URL is derived from `CARGO_PKG_VERSION`. Re-run
+  `cargo xtask sync-vendor-v8 --allow-version-change` after upgrading
+  `deno_core`.
 
 ## Re-sync
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-vendor-v8.ps1
+```bash
+cargo xtask sync-vendor-v8
+cargo xtask sync-vendor-v8 --check
+cargo xtask sync-vendor-v8 --patch-only
 ```
 
-`pwsh` (PowerShell 7) is not required; the script targets Windows PowerShell 5.1.
+After upgrading `deno_core`:
 
-The script copies the crate from the cargo registry, re-applies the patch, and
+```bash
+cargo fetch
+cargo xtask sync-vendor-v8 --allow-version-change
+```
+
+`--check` is used by CI and does not write files. It exits with code 2 when the
+vendor tree differs from a fresh sync.
+
+`pwsh` (PowerShell 7) is not required anymore. The Rust task runs on Windows,
+macOS, and Linux.
+
+The task copies the crate from the cargo registry, re-applies the patch, and
 fails if the expected source snippet changed or the version does not match
 `Cargo.lock`.
