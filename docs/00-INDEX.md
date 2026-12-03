@@ -63,6 +63,7 @@ API_SPECIFICATION.md   ← JSON-RPC, capability, error codes, SDK, Office.js map
 SECURITY.md            ← threat model, permission, batas sandbox (jujur)
 ROADMAP.md             ← M0–M13 (12 poin each), PoC, metrik, risiko
 TASKS.md               ← WS-xxx + dependency graph + DoD
+BUILD.md               ← toolchain, symlink gn_root lintas drive, vendor wshort-v8/deno-v8, perintah build
 CONTRIBUTING.md        ← konvensi engineering & gate CI
 VERSIONING.md          ← format tag Git `V-MAJOR.MINOR.PATCH.BUILD` dan deskripsi rilis
 ADR/                   ← Architecture Decision Records
