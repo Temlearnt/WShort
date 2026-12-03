@@ -68,13 +68,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Action, SyncError
 pub const HELP: &str = "\
 Usage: cargo xtask sync-vendor-v8 [OPTIONS]
 
-Synchronize vendor/v8 from the cargo registry and apply the WShort build.rs patch.
+Synchronize vendor/wshort-v8 and vendor/deno-v8 from the cargo registry,
+then apply the WShort patches.
 
 Options:
   --check                  Compare only; do not write. Exit 2 on drift.
-  --patch-only             Only re-apply the build.rs patch.
-  --allow-version-change   Allow Cargo.lock and vendor/v8 to differ.
-  --registry-src <PATH>    Use this v8 crate source instead of the cargo registry.
+  --patch-only             Only re-apply both vendor patches.
+  --allow-version-change   Allow Cargo.lock and the vendored manifests to differ.
+  --registry-src <PATH>    Use this cargo registry src directory instead of the
+                           default cargo registry.
   -h, --help               Show this help.
 
 Typical use:

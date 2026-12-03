@@ -18,8 +18,8 @@ pub enum SyncError {
     #[error("could not read Cargo.lock at {path}")]
     LockMissing { path: PathBuf },
 
-    #[error("Cargo.lock does not contain a [[package]] entry named \"v8\"")]
-    LockVersionMissing,
+    #[error("Cargo.lock does not contain a [[package]] entry named \"{package}\"")]
+    LockVersionMissing { package: String },
 
     #[error("vendor manifest is missing at {path}")]
     VendorManifestMissing { path: PathBuf },
@@ -28,10 +28,14 @@ pub enum SyncError {
     ManifestVersionMissing { path: PathBuf },
 
     #[error(
-        "v8 version mismatch: Cargo.lock has {lock}, vendor/v8/Cargo.toml has {vendor}. \
+        "{package} version mismatch: Cargo.lock has {lock}, vendored manifest has {vendor}. \
          Run with --allow-version-change to sync the new version."
     )]
-    VersionMismatch { lock: String, vendor: String },
+    VersionMismatch {
+        package: String,
+        lock: String,
+        vendor: String,
+    },
 
     #[error("CARGO_HOME, HOME, and USERPROFILE are all unset")]
     CargoHomeMissing,
@@ -39,25 +43,29 @@ pub enum SyncError {
     #[error("cargo registry source directory does not exist at {path}")]
     RegistryRootMissing { path: PathBuf },
 
-    #[error("v8-{version} was not found under {root}; run `cargo fetch` first")]
-    RegistryNotFound { version: String, root: PathBuf },
+    #[error("{crate_name}-{version} was not found under {root}; run `cargo fetch` first")]
+    RegistryNotFound {
+        crate_name: String,
+        version: String,
+        root: PathBuf,
+    },
 
-    #[error("--registry-src {path} does not contain a Cargo.toml")]
+    #[error("--registry-src {path} is not a directory")]
     RegistryOverrideInvalid { path: PathBuf },
 
     #[error("required file is missing: {path}")]
     RequiredFileMissing { path: PathBuf },
 
-    #[error("vendor/v8/LICENSE is missing; restore the MIT license before committing")]
-    LicenseMissing,
+    #[error("required license file is missing: {path}")]
+    LicenseMissing { path: PathBuf },
 
-    #[error("the expected build.rs snippet was not found; update the patch in xtask")]
-    PatchNotFound,
+    #[error("the expected patch snippet for {file} was not found; update the patch in xtask")]
+    PatchNotFound { file: PathBuf },
 
-    #[error("the expected build.rs snippet appears more than once; patch is ambiguous")]
-    PatchAmbiguous,
+    #[error("the expected patch snippet for {file} appears more than once; patch is ambiguous")]
+    PatchAmbiguous { file: PathBuf },
 
-    #[error("build.rs is not valid UTF-8: {path}")]
+    #[error("expected patch block is not valid UTF-8: {path}")]
     NonUtf8 { path: PathBuf },
 
     #[error("unsafe relative path in vendor synchronization: {path}")]

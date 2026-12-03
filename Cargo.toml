@@ -44,4 +44,4 @@ expect_used = "deny"
 panic = "deny"
 
 [patch.crates-io]
-v8 = { path = "vendor/v8" }
+deno_v8 = { path = "vendor/deno-v8" }

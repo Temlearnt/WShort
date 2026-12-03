@@ -19,8 +19,9 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 - Frozen benchmark thresholds (`docs/BENCHMARK_THRESHOLDS.toml`), a phase-aware
   `bench-check` gate tool, Windows/macOS runtime CI, and a results ledger.
 - `cargo xtask sync-vendor-v8` menggantikan skrip PowerShell untuk sinkronisasi
-  `vendor/v8`, dengan mode `--check`, `--patch-only`, dan `--allow-version-change`.
-  CI memeriksa drift vendor pada Windows dan macOS.
+  `vendor/wshort-v8` dan `vendor/deno-v8`, dengan mode `--check`,
+  `--patch-only`, dan `--allow-version-change`. CI memeriksa drift kedua vendor
+  pada Windows dan macOS.
 - Runtime plugin memakai isolate dan worker tersendiri, cancellation-safe load reservation,
   worker completion signaling, pelacakan task host yang tetap berjalan setelah waiter dibatalkan,
   karantina ID, dan reaper untuk pemulihan terlambat.
@@ -35,6 +36,8 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Changed
 
+- Engine crate kini vendored sebagai package `wshort-v8`; `deno_v8` di-fork ke
+  `vendor/deno-v8` agar seluruh graph memakai `wshort-v8`, bukan package `v8`.
 - `WSH-RT-0506` kini berarti `PluginQuarantined`; `OutstandingHostOps` memakai
   `WSH-RT-0507`.
 - Kontrak plugin mendokumentasikan request/response tanpa background task plugin. Host-op yang

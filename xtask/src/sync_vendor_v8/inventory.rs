@@ -2,29 +2,59 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::error::SyncError;
-use super::patch;
+use super::patch::{self, PatchKind};
 
-pub const OWNED_FILES: &[&str] = &["Cargo.toml", "build.rs", "README.md", ".gn", "BUILD.gn"];
+pub struct PackageLayout {
+    pub vendor_dir: &'static str,
+    pub lock_name: &'static str,
+    pub registry_name: &'static str,
+    pub patches: &'static [(&'static str, PatchKind)],
+    pub owned_files: &'static [&'static str],
+    pub owned_dirs: &'static [&'static str],
+    pub preserved_files: &'static [&'static str],
+}
 
-pub const OWNED_DIRS: &[&str] = &["src", "gen", "tests", "examples", "benches", "tools"];
+pub const V8: PackageLayout = PackageLayout {
+    vendor_dir: "wshort-v8",
+    lock_name: "wshort-v8",
+    registry_name: "v8",
+    patches: &[
+        ("Cargo.toml", PatchKind::WshortV8Manifest),
+        ("build.rs", PatchKind::V8BuildRs),
+    ],
+    owned_files: &["Cargo.toml", "build.rs", "README.md", ".gn", "BUILD.gn"],
+    owned_dirs: &["src", "gen", "tests", "examples", "benches", "tools"],
+    preserved_files: &["LICENSE", "PATCHES.md"],
+};
 
-pub const PRESERVED_FILES: &[&str] = &["LICENSE", "PATCHES.md"];
+pub const DENO_V8: PackageLayout = PackageLayout {
+    vendor_dir: "deno-v8",
+    lock_name: "deno_v8",
+    registry_name: "deno_v8",
+    patches: &[("Cargo.toml", PatchKind::DenoV8Manifest)],
+    owned_files: &["Cargo.toml", "lib.rs"],
+    owned_dirs: &[],
+    preserved_files: &["LICENSE", "PATCHES.md"],
+};
+
+pub const PACKAGES: &[PackageLayout] = &[V8, DENO_V8];
 
 /// Build the complete expected vendor tree in memory.
 ///
 /// Owned files come from the registry source. Preserved files come from the
-/// current vendor directory. All text files are normalized to LF and `build.rs`
-/// receives the WShort patch.
+/// current vendor directory. All text files are normalized to LF and the
+/// package's patch file receives the WShort patch.
 pub fn expected_tree(
+    package: &PackageLayout,
     registry: &Path,
     vendor: &Path,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let mut tree = BTreeMap::new();
 
-    for relative in OWNED_FILES {
-        insert_registry_file(registry, relative, &mut tree)?;
+    for relative in package.owned_files {
+        insert_registry_file(package, registry, relative, &mut tree)?;
     }
-    for relative in OWNED_DIRS {
+    for relative in package.owned_dirs {
         let directory = registry.join(relative);
         if !directory.is_dir() {
             return Err(SyncError::RequiredFileMissing { path: directory });
@@ -32,11 +62,7 @@ pub fn expected_tree(
         walk_registry_dir(&directory, relative, &mut tree)?;
     }
 
-    let license = vendor.join("LICENSE");
-    if !license.is_file() {
-        return Err(SyncError::LicenseMissing);
-    }
-    for relative in PRESERVED_FILES {
+    for relative in package.preserved_files {
         let path = vendor.join(relative);
         if !path.is_file() {
             return Err(SyncError::RequiredFileMissing { path });
@@ -49,6 +75,7 @@ pub fn expected_tree(
 }
 
 fn insert_registry_file(
+    package: &PackageLayout,
     registry: &Path,
     relative: &str,
     tree: &mut BTreeMap<String, Vec<u8>>,
@@ -59,10 +86,14 @@ fn insert_registry_file(
     }
     let bytes = std::fs::read(&path).map_err(|error| SyncError::io("reading", &path, error))?;
     let bytes = patch::normalize_bytes(&bytes);
-    let bytes = if relative == "build.rs" {
-        patch::apply_patch_bytes(&bytes, &path)?
-    } else {
-        bytes
+    let bytes = match package
+        .patches
+        .iter()
+        .find(|(file, _)| *file == relative)
+        .map(|(_, kind)| *kind)
+    {
+        Some(kind) => patch::apply_patch_bytes(kind, &bytes, &path)?,
+        None => bytes,
     };
     tree.insert(relative.to_owned(), bytes);
     Ok(())
@@ -103,16 +134,19 @@ fn walk_registry_dir(
 
 /// Return all files that belong to the owned vendor surface, including
 /// unexpected top-level entries. Preserved files are intentionally excluded.
-pub fn actual_owned_paths(vendor: &Path) -> Result<Vec<String>, SyncError> {
+pub fn actual_owned_paths(
+    package: &PackageLayout,
+    vendor: &Path,
+) -> Result<Vec<String>, SyncError> {
     let mut paths = Vec::new();
 
-    for relative in OWNED_FILES {
+    for relative in package.owned_files {
         let path = vendor.join(relative);
         if path.is_file() || path.is_symlink() {
             paths.push((*relative).to_owned());
         }
     }
-    for relative in OWNED_DIRS {
+    for relative in package.owned_dirs {
         let directory = vendor.join(relative);
         if directory.is_dir() {
             walk_actual_dir(&directory, relative, &mut paths)?;
@@ -124,9 +158,9 @@ pub fn actual_owned_paths(vendor: &Path) -> Result<Vec<String>, SyncError> {
     for entry in entries {
         let entry = entry.map_err(|error| SyncError::io("reading", vendor, error))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if OWNED_FILES.iter().any(|item| *item == name)
-            || OWNED_DIRS.iter().any(|item| *item == name)
-            || PRESERVED_FILES.iter().any(|item| *item == name)
+        if package.owned_files.iter().any(|item| *item == name)
+            || package.owned_dirs.iter().any(|item| *item == name)
+            || package.preserved_files.iter().any(|item| *item == name)
         {
             continue;
         }

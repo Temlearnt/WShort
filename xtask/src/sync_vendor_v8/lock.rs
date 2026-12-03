@@ -2,8 +2,8 @@ use std::path::Path;
 
 use super::error::SyncError;
 
-/// Read the `v8` version from a Cargo.lock file.
-pub fn read_lock_version(lock: &Path) -> Result<String, SyncError> {
+/// Read a package version from a Cargo.lock file.
+pub fn read_lock_version(lock: &Path, package: &str) -> Result<String, SyncError> {
     if !lock.is_file() {
         return Err(SyncError::LockMissing {
             path: lock.to_path_buf(),
@@ -11,11 +11,13 @@ pub fn read_lock_version(lock: &Path) -> Result<String, SyncError> {
     }
     let text =
         std::fs::read_to_string(lock).map_err(|error| SyncError::io("reading", lock, error))?;
-    parse_lock_version(&text).ok_or(SyncError::LockVersionMissing)
+    parse_lock_version(&text, package).ok_or_else(|| SyncError::LockVersionMissing {
+        package: package.to_owned(),
+    })
 }
 
-/// Find the version in the `[[package]]` block whose name is exactly `v8`.
-pub fn parse_lock_version(text: &str) -> Option<String> {
+/// Find the version in the `[[package]]` block whose name is exactly `package`.
+pub fn parse_lock_version(text: &str, package: &str) -> Option<String> {
     let mut in_package = false;
     let mut name: Option<String> = None;
     let mut version: Option<String> = None;
@@ -23,7 +25,7 @@ pub fn parse_lock_version(text: &str) -> Option<String> {
     for line in text.lines() {
         let line = line.trim();
         if line == "[[package]]" {
-            if in_package && name.as_deref() == Some("v8") {
+            if in_package && name.as_deref() == Some(package) {
                 if let Some(version) = version.take() {
                     return Some(version);
                 }
@@ -43,7 +45,7 @@ pub fn parse_lock_version(text: &str) -> Option<String> {
         }
     }
 
-    if in_package && name.as_deref() == Some("v8") {
+    if in_package && name.as_deref() == Some(package) {
         return version;
     }
     None
@@ -102,22 +104,38 @@ name = "serde"
 version = "1.0.0"
 
 [[package]]
-name = "v8"
+name = "wshort-v8"
 version = "150.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 "#;
-        assert_eq!(parse_lock_version(lock).as_deref(), Some("150.4.0"));
+        assert_eq!(
+            parse_lock_version(lock, "wshort-v8").as_deref(),
+            Some("150.4.0")
+        );
     }
 
     #[test]
-    fn returns_none_when_v8_is_absent() {
+    fn parses_deno_v8_version_from_lock() {
+        let lock = r#"
+[[package]]
+name = "deno_v8"
+version = "0.5.0"
+"#;
+        assert_eq!(
+            parse_lock_version(lock, "deno_v8").as_deref(),
+            Some("0.5.0")
+        );
+    }
+
+    #[test]
+    fn returns_none_when_package_is_absent() {
         let lock = "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\n";
-        assert!(parse_lock_version(lock).is_none());
+        assert!(parse_lock_version(lock, "wshort-v8").is_none());
     }
 
     #[test]
     fn parses_manifest_version() {
-        let manifest = "[package]\nname = \"v8\"\nversion = \"150.4.0\"\n\n[dependencies]\n";
+        let manifest = "[package]\nname = \"wshort-v8\"\nversion = \"150.4.0\"\n\n[dependencies]\n";
         assert_eq!(parse_manifest_version(manifest).as_deref(), Some("150.4.0"));
     }
 }

@@ -1,10 +1,11 @@
-# Patches applied to vendor/v8
+# Patches applied to vendor/wshort-v8
 
 Source: https://github.com/denoland/rusty_v8
-Crate: v8 150.4.0 (MIT). Original files copied with LF normalization; only
-`build.rs` has a behavioral change.
+Crate: v8 150.4.0 (MIT), republished locally as `wshort-v8`.
+Original files are copied with LF normalization; only `build.rs` has a
+behavioral change.
 
-## build.rs — `maybe_symlink_root_dir`
+## build.rs - `maybe_symlink_root_dir`
 
 Original code panics when the `gn_root` symlink cannot be created. On Windows a
 directory symlink needs admin rights or Developer Mode, so any checkout whose
@@ -23,13 +24,13 @@ Patched behavior:
 
 ## Preconditions
 
-- `vendor/v8` and the cargo target directory must be on the same Windows drive.
-  The default target directory (`<repo>/target`) satisfies this, so the repo
-  builds from `D:`, `E:`, `F:`, and so on without admin rights.
+- `vendor/wshort-v8` and the cargo target directory must be on the same
+  Windows drive. The default target directory (`<repo>/target`) satisfies this,
+  so the repo builds from `D:`, `E:`, `F:`, and so on without admin rights.
 - `V8_FROM_SOURCE=1` is not supported by this trimmed vendor copy (it omits
   `v8/` and `third_party/`).
-- `vendor/v8/Cargo.toml` tracks the version pinned in `Cargo.lock` because the
-  prebuilt archive URL is derived from `CARGO_PKG_VERSION`. Re-run
+- `vendor/wshort-v8/Cargo.toml` tracks the version pinned in `Cargo.lock`
+  because the prebuilt archive URL is derived from `CARGO_PKG_VERSION`. Re-run
   `cargo xtask sync-vendor-v8 --allow-version-change` after upgrading
   `deno_core`.
 
@@ -48,8 +49,8 @@ cargo fetch
 cargo xtask sync-vendor-v8 --allow-version-change
 ```
 
-`--check` is used by CI and does not write files. It exits with code 2 when the
-vendor tree differs from a fresh sync.
+`--check` is used by CI and does not write files. It exits with code 2 when
+either vendor tree differs from a fresh sync.
 
 `pwsh` (PowerShell 7) is not required anymore. The Rust task runs on Windows,
 macOS, and Linux.

@@ -2,13 +2,10 @@ use std::path::{Path, PathBuf};
 
 use super::error::SyncError;
 
-/// Resolve the directory of the `v8-<version>` crate source.
-pub fn locate_registry_source(
-    version: &str,
-    override_path: Option<&Path>,
-) -> Result<PathBuf, SyncError> {
+/// Resolve the cargo registry `src` root that contains the crate sources.
+pub fn registry_root(override_path: Option<&Path>) -> Result<PathBuf, SyncError> {
     if let Some(path) = override_path {
-        if path.join("Cargo.toml").is_file() {
+        if path.is_dir() {
             return Ok(path.to_path_buf());
         }
         return Err(SyncError::RegistryOverrideInvalid {
@@ -17,50 +14,56 @@ pub fn locate_registry_source(
     }
 
     let cargo_home = cargo_home()?;
-    locate_in(&cargo_home.join("registry").join("src"), version)
+    Ok(cargo_home.join("registry").join("src"))
 }
 
-fn locate_in(root: &Path, version: &str) -> Result<PathBuf, SyncError> {
+/// Resolve the directory of a `<crate_name>-<version>` crate source.
+pub fn locate_registry_source(
+    root: &Path,
+    crate_name: &str,
+    version: &str,
+) -> Result<PathBuf, SyncError> {
     if !root.is_dir() {
         return Err(SyncError::RegistryRootMissing {
             path: root.to_path_buf(),
         });
     }
 
-    let wanted = format!("v8-{version}");
+    let wanted = format!("{crate_name}-{version}");
     let mut candidates = Vec::new();
-    let registries =
-        std::fs::read_dir(root).map_err(|error| SyncError::io("reading", root, error))?;
-    for registry in registries {
-        let registry = registry.map_err(|error| SyncError::io("reading", root, error))?;
-        if !registry
-            .file_type()
-            .map(|kind| kind.is_dir())
-            .unwrap_or(false)
-        {
+    find_in(root, &wanted, &mut candidates)?;
+    for entry in std::fs::read_dir(root).map_err(|error| SyncError::io("reading", root, error))? {
+        let entry = entry.map_err(|error| SyncError::io("reading", root, error))?;
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
             continue;
         }
-        let directory = registry.path();
-        let entries = std::fs::read_dir(&directory)
-            .map_err(|error| SyncError::io("reading", &directory, error))?;
-        for entry in entries {
-            let entry = entry.map_err(|error| SyncError::io("reading", &directory, error))?;
-            if entry.file_name() == wanted.as_str()
-                && entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
-            {
-                candidates.push(entry.path());
-            }
-        }
+        find_in(&entry.path(), &wanted, &mut candidates)?;
     }
 
     candidates.sort();
+    candidates.dedup();
     candidates
         .into_iter()
         .next()
-        .ok_or(SyncError::RegistryNotFound {
+        .ok_or_else(|| SyncError::RegistryNotFound {
+            crate_name: crate_name.to_owned(),
             version: version.to_owned(),
             root: root.to_path_buf(),
         })
+}
+
+fn find_in(directory: &Path, wanted: &str, candidates: &mut Vec<PathBuf>) -> Result<(), SyncError> {
+    let entries =
+        std::fs::read_dir(directory).map_err(|error| SyncError::io("reading", directory, error))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| SyncError::io("reading", directory, error))?;
+        if entry.file_name() == wanted
+            && entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
+        {
+            candidates.push(entry.path());
+        }
+    }
+    Ok(())
 }
 
 fn cargo_home() -> Result<PathBuf, SyncError> {
@@ -89,7 +92,20 @@ mod tests {
         std::fs::create_dir_all(&crate_dir).unwrap();
         std::fs::write(crate_dir.join("Cargo.toml"), "[package]\n").unwrap();
 
-        let found = locate_in(&temp.path().join("registry").join("src"), "150.4.0").unwrap();
+        let found =
+            locate_registry_source(&temp.path().join("registry").join("src"), "v8", "150.4.0")
+                .unwrap();
+        assert_eq!(found, crate_dir);
+    }
+
+    #[test]
+    fn finds_direct_registry_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let crate_dir = temp.path().join("deno_v8-0.5.0");
+        std::fs::create_dir_all(&crate_dir).unwrap();
+        std::fs::write(crate_dir.join("Cargo.toml"), "[package]\n").unwrap();
+
+        let found = locate_registry_source(temp.path(), "deno_v8", "0.5.0").unwrap();
         assert_eq!(found, crate_dir);
     }
 
@@ -99,7 +115,7 @@ mod tests {
         let root = temp.path().join("registry").join("src");
         std::fs::create_dir_all(&root).unwrap();
 
-        let error = locate_in(&root, "150.4.0").unwrap_err();
+        let error = locate_registry_source(&root, "v8", "150.4.0").unwrap_err();
         let text = error.to_string();
         assert!(text.contains("v8-150.4.0"));
         assert!(text.contains("cargo fetch"));

@@ -11,7 +11,7 @@
 
 [package]
 edition = "2024"
-name = "v8"
+name = "wshort-v8"
 version = "150.4.0"
 authors = ["the Deno authors"]
 build = "build.rs"

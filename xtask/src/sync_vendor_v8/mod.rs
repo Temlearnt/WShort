@@ -22,16 +22,16 @@ pub fn run(arguments: impl IntoIterator<Item = String>) -> Result<Outcome, SyncE
         args::Action::Run(options) => match options.mode {
             args::Mode::Sync => {
                 let outcome = stage::sync(&options)?;
-                println!("vendor/v8 synchronized");
+                println!("vendor/wshort-v8 and vendor/deno-v8 synchronized");
                 Ok(outcome)
             }
             args::Mode::Check => stage::check(&options),
             args::Mode::PatchOnly => {
                 let changed = stage::patch_only()?;
                 if changed {
-                    println!("vendor/v8/build.rs patched");
+                    println!("vendor patches applied");
                 } else {
-                    println!("vendor/v8/build.rs already patched");
+                    println!("vendor patches already applied");
                 }
                 Ok(Outcome::Success)
             }
@@ -46,7 +46,7 @@ pub fn exit_code(outcome: &Outcome) -> ExitCode {
     match outcome {
         Outcome::Success => ExitCode::SUCCESS,
         Outcome::Drift(details) => {
-            eprintln!("v8 vendor drift detected:");
+            eprintln!("vendor drift detected:");
             for detail in details {
                 eprintln!("  {detail}");
             }

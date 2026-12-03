@@ -3,14 +3,14 @@ name: vendor-v8
 on:
   push:
     paths:
-      - "vendor/v8/**"
+      - "vendor/**"
       - "Cargo.lock"
       - "xtask/**"
       - ".cargo/config.toml"
       - ".github/workflows/vendor.yml"
   pull_request:
     paths:
-      - "vendor/v8/**"
+      - "vendor/**"
       - "Cargo.lock"
       - "xtask/**"
       - ".cargo/config.toml"
@@ -31,5 +31,5 @@ jobs:
         run: cargo fetch
       - name: Test xtask
         run: cargo test -p xtask
-      - name: Check vendored v8
+      - name: Check vendored V8 stack
         run: cargo xtask sync-vendor-v8 --check
