@@ -99,7 +99,7 @@ mengasumsikan crate tersebut sampai benar-benar dibuat.
 | `wshort-input-win` **(rencana)** | LL hook, watchdog, context detect | Menjalankan command | domain, Win32 |
 | `wshort-word-com` **(rencana)** | IDispatch, adapter Word | Kebijakan bisnis | core (port), domain, `windows` |
 | `wshort-runtime` | `deno_core`, loader, op bridge | Menyentuh Word | domain, `deno_core` |
-| `wshort-plugin` **(rencana)** | Discovery, graph, lifecycle, izin | Eksekusi JS langsung | domain, runtime |
+| `wshort-plugin` | Discovery, manifest, graph, lifecycle FSM | Eksekusi JS langsung | domain, shortcut |
 | `wshort-config` | Schema, migrasi, persistensi | — | domain |
 | `wshort-api` **(rencana)** | JSON-RPC/HTTP/WS server | Logika domain | core |
 | `wshort-desktop` **(rencana)** | Tauri shell + React | — | api/core |
@@ -263,11 +263,12 @@ flowchart LR
   app --> api[wshort-api]
   core --> domain[wshort-domain]
   core --> sc[wshort-shortcut]
-  core --> plug[wshort-plugin]
+  app --> plug[wshort-plugin]
   core --> cfg[wshort-config]
   api --> core
-  plug --> rt[wshort-runtime]
-  rt --> domain
+  plug --> sc
+  plug --> domain
+  rt[wshort-runtime] --> domain
   inp[wshort-input-win] --> sc
   com[wshort-word-com] --> domain
   com -->|"impl WordPort"| core
@@ -275,8 +276,8 @@ flowchart LR
   desktop -->|"tauri::command"| api
 ```
 
-Node `api`, `plug`, `inp`, dan `com` adalah target arsitektur; crate-nya belum
-dibuat. Workspace saat ini hanya berisi crate yang tercantum di `Cargo.toml`.
+Node `api`, `inp`, dan `com` adalah target arsitektur; crate-nya belum dibuat.
+Workspace saat ini hanya berisi crate yang tercantum di `Cargo.toml`.
 
 ### 7.3 Data flow — dari tombol sampai dokumen berubah
 

@@ -62,6 +62,36 @@ pub enum WShortError {
     #[error("plugin {plugin} is already loaded")]
     PluginAlreadyLoaded { plugin: String },
 
+    #[error("plugin manifest for {plugin} is invalid: {detail}")]
+    PluginManifestInvalid { plugin: String, detail: String },
+
+    #[error("plugin dependency cycle: {cycle}")]
+    PluginDependencyCycle { cycle: String },
+
+    #[error("plugin {plugin} requires missing dependency {dependency}")]
+    PluginDependencyMissing { plugin: String, dependency: String },
+
+    #[error("duplicate plugin id {id}")]
+    PluginDuplicateId { id: String },
+
+    #[error("illegal plugin {plugin} transition: {from} -> {to}")]
+    PluginIllegalTransition {
+        plugin: String,
+        from: String,
+        to: String,
+    },
+
+    #[error("plugin {plugin} requires {field} {required}, host is {host}")]
+    PluginVersionIncompatible {
+        plugin: String,
+        field: String,
+        required: String,
+        host: String,
+    },
+
+    #[error("plugin discovery rejected at {path}: {reason}")]
+    PluginDiscoveryRejected { path: String, reason: String },
+
     #[error("script error: {message}")]
     ScriptError { message: String },
 
@@ -173,8 +203,15 @@ impl WShortError {
             Self::DocModificationFailed { .. } => "WSH-DOC-0410",
             Self::VerificationFailed { .. } => "WSH-DOC-0421",
             Self::ShortcutConflict { .. } => "WSH-SHORT-0301",
+            Self::PluginManifestInvalid { .. } => "WSH-PLUG-0401",
+            Self::PluginDependencyCycle { .. } => "WSH-PLUG-0402",
+            Self::PluginDependencyMissing { .. } => "WSH-PLUG-0403",
             Self::PluginFailure { .. } => "WSH-PLUG-0404",
             Self::PluginAlreadyLoaded { .. } => "WSH-PLUG-0405",
+            Self::PluginDuplicateId { .. } => "WSH-PLUG-0406",
+            Self::PluginIllegalTransition { .. } => "WSH-PLUG-0407",
+            Self::PluginVersionIncompatible { .. } => "WSH-PLUG-0408",
+            Self::PluginDiscoveryRejected { .. } => "WSH-PLUG-0409",
             Self::ScriptError { .. } => "WSH-RT-0501",
             Self::RuntimeTerminated { .. } => "WSH-RT-0502",
             Self::ModuleResolveDenied { .. } => "WSH-RT-0503",
@@ -221,7 +258,14 @@ impl WShortError {
             Self::PluginAlreadyLoaded { .. }
             | Self::UnknownHostMethod { .. }
             | Self::PluginStateQuotaExceeded { .. } => ErrorClass::Recoverable,
-            Self::ShortcutConflict { .. }
+            Self::PluginManifestInvalid { .. }
+            | Self::PluginDependencyCycle { .. }
+            | Self::PluginDependencyMissing { .. }
+            | Self::PluginDuplicateId { .. }
+            | Self::PluginIllegalTransition { .. }
+            | Self::PluginVersionIncompatible { .. }
+            | Self::PluginDiscoveryRejected { .. }
+            | Self::ShortcutConflict { .. }
             | Self::PermissionDenied { .. }
             | Self::ConfigInvalid { .. }
             | Self::MigrationFailed { .. }
@@ -312,6 +356,33 @@ mod tests {
                 reason: "x".into(),
             },
             WShortError::PluginAlreadyLoaded { plugin: "p".into() },
+            WShortError::PluginManifestInvalid {
+                plugin: "p".into(),
+                detail: "d".into(),
+            },
+            WShortError::PluginDependencyCycle {
+                cycle: "a -> a".into(),
+            },
+            WShortError::PluginDependencyMissing {
+                plugin: "p".into(),
+                dependency: "d".into(),
+            },
+            WShortError::PluginDuplicateId { id: "p".into() },
+            WShortError::PluginIllegalTransition {
+                plugin: "p".into(),
+                from: "discovered".into(),
+                to: "active".into(),
+            },
+            WShortError::PluginVersionIncompatible {
+                plugin: "p".into(),
+                field: "apiVersion".into(),
+                required: "^2".into(),
+                host: "1.0.0".into(),
+            },
+            WShortError::PluginDiscoveryRejected {
+                path: "p".into(),
+                reason: "symlink".into(),
+            },
             WShortError::ScriptError {
                 message: "x".into(),
             },
@@ -405,6 +476,33 @@ mod tests {
         for e in [
             WShortError::PluginAlreadyLoaded {
                 plugin: String::new(),
+            },
+            WShortError::PluginManifestInvalid {
+                plugin: String::new(),
+                detail: String::new(),
+            },
+            WShortError::PluginDependencyCycle {
+                cycle: String::new(),
+            },
+            WShortError::PluginDependencyMissing {
+                plugin: String::new(),
+                dependency: String::new(),
+            },
+            WShortError::PluginDuplicateId { id: String::new() },
+            WShortError::PluginIllegalTransition {
+                plugin: String::new(),
+                from: String::new(),
+                to: String::new(),
+            },
+            WShortError::PluginVersionIncompatible {
+                plugin: String::new(),
+                field: String::new(),
+                required: String::new(),
+                host: String::new(),
+            },
+            WShortError::PluginDiscoveryRejected {
+                path: String::new(),
+                reason: String::new(),
             },
             WShortError::PluginQuarantined {
                 plugin: String::new(),

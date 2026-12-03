@@ -13,12 +13,16 @@ use crate::{Result, WShortError};
 /// What a caller is allowed to do. Mirrors the `Permission` column of
 /// `docs/API_SPECIFICATION.md` section 5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum Permission {
+    #[serde(rename = "document.read")]
     DocumentRead,
+    #[serde(rename = "document.write")]
     DocumentWrite,
+    #[serde(rename = "document.structure")]
     DocumentStructure,
+    #[serde(rename = "settings")]
     Settings,
+    #[serde(rename = "plugin.manage")]
     PluginManage,
 }
 
@@ -48,17 +52,26 @@ impl Permission {
 /// Host feature that must exist before a method is offered. Mirrors the
 /// `Capability` column of `docs/API_SPECIFICATION.md` section 5.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum Capability {
+    #[serde(rename = "document.readContext")]
     DocumentReadContext,
+    #[serde(rename = "document.applyStyle")]
     DocumentApplyStyle,
+    #[serde(rename = "document.caption.insert")]
     DocumentCaptionInsert,
+    #[serde(rename = "document.list.insert")]
     DocumentListInsert,
+    #[serde(rename = "document.field.updateAll")]
     DocumentFieldUpdateAll,
+    #[serde(rename = "document.pageNumbering.configure")]
     DocumentPageNumberingConfigure,
+    #[serde(rename = "document.section.manage")]
     DocumentSectionManage,
+    #[serde(rename = "document.bibliography.format")]
     DocumentBibliographyFormat,
+    #[serde(rename = "shortcut.register")]
     ShortcutRegister,
+    #[serde(rename = "plugin.manage")]
     PluginManage,
 }
 
@@ -359,6 +372,22 @@ mod tests {
         assert_eq!(ids, ["a.command", "b.command"]);
         assert_eq!(registry.list(Some(CommandCategory::Format)).len(), 2);
         assert!(registry.list(Some(CommandCategory::Insert)).is_empty());
+    }
+
+    #[test]
+    fn wire_names_match_the_contract() {
+        for permission in Permission::ALL {
+            let json = serde_json::to_string(&permission).unwrap();
+            assert_eq!(json, format!("\"{}\"", permission.as_str()));
+        }
+        for capability in Capability::ALL {
+            let json = serde_json::to_string(&capability).unwrap();
+            assert_eq!(json, format!("\"{}\"", capability.as_str()));
+        }
+        let parsed: Permission = serde_json::from_str("\"document.write\"").unwrap();
+        assert_eq!(parsed, Permission::DocumentWrite);
+        let parsed: Capability = serde_json::from_str("\"document.readContext\"").unwrap();
+        assert_eq!(parsed, Capability::DocumentReadContext);
     }
 
     #[test]
