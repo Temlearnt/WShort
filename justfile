@@ -25,3 +25,9 @@ ci: lint test
 
 doc:
     cargo doc --workspace --no-deps --open
+
+sync-v8:
+    cargo xtask sync-vendor-v8
+
+check-v8:
+    cargo xtask sync-vendor-v8 --check

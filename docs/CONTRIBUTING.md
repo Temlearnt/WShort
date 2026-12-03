@@ -68,6 +68,37 @@ wshort/
 - Versi Git produk berbeda dari versi SemVer paket Cargo; perubahan nomor `BUILD` saja tidak
   otomatis mengubah `Cargo.toml`.
 
+## Vendor `wshort-v8` dan `deno_v8`
+
+`vendor/wshort-v8` adalah crate engine `v8` yang dipin `Cargo.lock`, di-rename
+menjadi package `wshort-v8`, lalu `build.rs`-nya di-patch untuk symlink lintas
+drive Windows. `vendor/deno-v8` adalah fork kecil facade `deno_v8` yang
+dependency engine-nya diarahkan ke `wshort-v8` (ADR-0019).
+
+```bash
+cargo xtask sync-vendor-v8
+cargo xtask sync-vendor-v8 --check
+cargo xtask sync-vendor-v8 --patch-only
+```
+
+Jangan mengedit kedua vendor secara manual. Setelah upgrade `deno_core`:
+
+```bash
+cargo fetch
+cargo xtask sync-vendor-v8 --allow-version-change
+```
+
+CI menjalankan `--check` pada Windows dan macOS. Exit code 2 berarti salah satu
+vendor berbeda dari hasil sinkronisasi.
+
+Verifikasi graph setelah sinkronisasi:
+
+```bash
+cargo tree -i wshort-v8
+```
+
+Output harus menunjukkan `wshort-v8` di bawah `deno_v8`, bukan package `v8`.
+
 ## Gate CI
 
 | Gate | Perintah | Wajib |
@@ -75,6 +106,7 @@ wshort/
 | Format | `cargo fmt --check` | Ya |
 | Lint | `cargo clippy -- -D warnings` | Ya |
 | Test unit | `cargo test --workspace` | Ya |
+| Vendor `wshort-v8`/`deno_v8` | `cargo xtask sync-vendor-v8 --check` | Ya (jika `vendor/wshort-v8` ada) |
 | Test TS | `pnpm test` | Ya |
 | Kontrak | `cargo test -p wshort-api --test contract` | Ya |
 | Audit | `cargo deny check` | Ya |
