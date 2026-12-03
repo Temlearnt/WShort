@@ -31,5 +31,22 @@ jobs:
         run: cargo fetch
       - name: Test xtask
         run: cargo test -p xtask
+      - name: Fetch pristine sources for drift check
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/vendor-registry-src"
+          rm -rf "$src"
+          mkdir -p "$src"
+          fetch() {
+            crate="$1"
+            manifest="$2"
+            version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$manifest" | head -n 1)"
+            curl -fsSL "https://static.crates.io/crates/$crate/$crate-$version.crate" \
+              | tar -xz -C "$src"
+          }
+          fetch v8 vendor/wshort-v8/Cargo.toml
+          fetch deno_v8 vendor/deno-v8/Cargo.toml
+          echo "VENDOR_REGISTRY_SRC=$src" >> "$GITHUB_ENV"
       - name: Check vendored V8 stack
-        run: cargo xtask sync-vendor-v8 --check
+        run: cargo xtask sync-vendor-v8 --check --registry-src "$VENDOR_REGISTRY_SRC"

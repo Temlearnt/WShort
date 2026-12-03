@@ -1849,6 +1849,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "semver"
+version = "1.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+dependencies = [
+ "serde",
+ "serde_core",
+]
+
+[[package]]
 name = "seq-macro"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2579,7 +2589,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
@@ -3156,13 +3166,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
-name = "wshort-api"
-version = "0.1.0"
-dependencies = [
- "wshort-domain",
-]
-
-[[package]]
 name = "wshort-app"
 version = "0.1.0"
 dependencies = [
@@ -3195,6 +3198,8 @@ dependencies = [
 name = "wshort-core"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+ "tokio",
  "wshort-domain",
 ]
 
@@ -3208,17 +3213,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "wshort-input-win"
-version = "0.1.0"
-dependencies = [
- "wshort-domain",
-]
-
-[[package]]
 name = "wshort-plugin"
 version = "0.1.0"
 dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
  "wshort-domain",
+ "wshort-shortcut",
 ]
 
 [[package]]
@@ -3261,20 +3265,6 @@ dependencies = [
  "paste",
  "temporal_capi",
  "which",
-]
-
-[[package]]
-name = "wshort-word-com"
-version = "0.1.0"
-dependencies = [
- "wshort-domain",
-]
-
-[[package]]
-name = "wshort-word-mock"
-version = "0.1.0"
-dependencies = [
- "wshort-domain",
 ]
 
 [[package]]

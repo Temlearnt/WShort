@@ -7,6 +7,22 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Added
 
+- `wshort-core` use-case slice: `WordPort`/`Clock` ports, typed
+  `document.*` method table, permission and capability gates, request timeout,
+  and a per-principal idempotency table. Mutations require a client-supplied
+  key; adapter errors and timeouts leave the result `IdempotencyUnknown`
+  instead of replaying a partial mutation.
+- Domain types `CommandSpec`/`CommandRegistry`, `Permission`/`Capability` sets,
+  `DocumentOp`, `DocumentContext`, and `ExecutionResult`.
+- `wshort-plugin` nyata: validasi `plugin.json` yang ketat (`deny_unknown_fields`,
+  schema version, id `@scope/name`, semver, path relatif, chord), discovery satu
+  level dengan penolakan symlink dan batas 20 MiB/512 plugin, dependency graph
+  deterministik (blocked vs cycle), dan lifecycle FSM dengan transisi ilegal
+  yang fail closed.
+- New stable errors `WSH-SYS-0803` (invalid params), `0804` (unknown method),
+  and `0805` (capability unavailable).
+- ADR-0020 records the port, async, registry, and idempotency decisions and
+  updates the architecture diagrams.
 - New runtime errors `WSH-RT-0520` through `0526` for API version and
   idempotency failures.
 - `wshort:api` now validates parameters, snapshots them as JSON text before the
@@ -41,8 +57,18 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
   memverifikasi versi ter-pin, dan menjaga lisensi MIT; `vendor/v8/PATCHES.md` mencatat delta.
 - `docs/BUILD.md` (toolchain, batasan symlink lintas drive, re-sync vendor) dan ADR-0019.
 
+### Fixed
+
+- Config watcher tidak lagi membuang perubahan yang teramati saat file sedang
+  ditulis: setelah debounce, signature stabil dibandingkan dengan baseline
+  terakhir dan event tetap dikirim. Sebelumnya snapshot antara (mis. file
+  ter-truncate) dijadikan baseline baru sehingga `Changed` hilang.
+
 ### Changed
 
+- Nama wire `Permission` dan `Capability` di `wshort-domain` memakai titik
+  (`document.read`, `document.readContext`) agar cocok dengan tabel method,
+  manifest, dan `API_SPECIFICATION.md`; sebelumnya camelCase.
 - Engine crate kini vendored sebagai package `wshort-v8`; `deno_v8` di-fork ke
   `vendor/deno-v8` agar seluruh graph memakai `wshort-v8`, bukan package `v8`.
 - `WSH-RT-0506` kini berarti `PluginQuarantined`; `OutstandingHostOps` memakai
@@ -53,8 +79,17 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 - Update atau uninstall plugin di Windows mensyaratkan unload karena root handle menahan
   penghapusan/rename selama plugin hidup.
 
+### Removed
+
+- Crate `wshort-word-mock` dihapus dan `wshort-core::testing` tidak lagi menjadi
+  bagian API publik. Test double `TestWord`/`TestClock` hanya dikompilasi ke
+  `crates/wshort-core/tests/support/`; tidak ada mock adapter yang dikirim.
+
 ### Validation
 
+- Lulus: `cargo test -p wshort-core --all-targets` (22 unit + 21 integration).
+- Lulus: `cargo test -p wshort-plugin` (26 unit + 4 integration) dan
+  `cargo clippy -p wshort-plugin --all-targets -- -D warnings`.
 - Lulus: `cargo test -p wshort-domain -p wshort-runtime` (9 tes domain dan 18 tes runtime).
 - Lulus: `cargo check --workspace --all-targets` dan `git diff --check`.
 - Tes lokal mencakup 100 siklus load/unload, host-op drain, promise yang tidak settle, cancellation,

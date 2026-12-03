@@ -21,3 +21,5 @@
 | 0017 | SDK tipe-saja dan kontrak `wshort:api` | Accepted |
 | 0018 | Registry method sebagai sumber tunggal | Accepted |
 | 0019 | Vendor `wshort-v8` dan fork `deno_v8` untuk build Windows lintas drive | Accepted |
+| 0020 | Port dan idempotency di `wshort-core` | Accepted |
+| 0021 | Discovery, dependency graph, dan lifecycle plugin | Accepted |

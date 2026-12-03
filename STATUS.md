@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-11-29. Evidence labels: `[REAL]` implemented and covered by tests,
+Last updated: 2026-12-03. Evidence labels: `[REAL]` implemented and covered by tests,
 `[STUB]` compiles but does nothing, `[DOC]` design only, `[WINDOWS]` cannot run on this
 machine (macOS), `[LIMIT]` known limitation.
 
@@ -8,7 +8,7 @@ machine (macOS), `[LIMIT]` known limitation.
 
 | Area | State | Evidence |
 |---|---|---|
-| Workspace: 11 crates + 2 apps + xtask | `[REAL]` | `cargo test --workspace`, `cargo clippy --all-targets` clean |
+| Workspace: 8 crates + xtask | `[REAL]` | `cargo test --workspace`, `cargo check --workspace --all-targets` |
 | Error taxonomy with stable `WSH-*` codes | `[REAL]` | 9 tests in `wshort-domain` (codes unique, shape, retryability) |
 | Chord parsing/formatting (Ctrl/Alt/Shift/Win/AltGr, named keys, F-keys, numpad) | `[REAL]` | 14 tests in `wshort-shortcut` |
 | Shortcut index: priority resolution, duplicate detection | `[REAL]` | 4 tests in `wshort-shortcut` |
@@ -20,6 +20,9 @@ machine (macOS), `[LIMIT]` known limitation.
 | Config watcher (poll 500 ms, debounce 300 ms, content hash) | `[REAL]` | 3 tests (change, removal, no false positive) |
 | Rotating log writer + path redaction | `[REAL]` | rotation/pruning test; home path becomes `~` in real log output |
 | Composition root: ordered start, reverse shutdown, rollback | `[REAL]` | 4 tests including failure rollback |
+| `wshort-core` use cases: typed `document.*`, capability/permission gates, timeout, per-principal idempotency | `[REAL]` | 22 unit + 21 integration tests with an in-process test double in `tests/support` |
+| Plugin discovery, strict manifest validation, dependency graph, lifecycle FSM | `[REAL]` | 26 unit + 4 integration tests over real temp directories; symlink, size, and path-escape cases covered |
+| Word adapter through `WordPort` | `[WINDOWS]` | `wshort-word-com` belum dibuat; real COM path is M6 |
 | Safe mode (`--safe-mode`) | `[REAL]` | ignores user config, verified end-to-end with a broken config |
 | `wshort doctor` (human + JSON, exit 0/1/2) | `[REAL]` | 4 tests; verified against missing/valid/broken config |
 | Plugin runtime (`deno_core`, local behavior) | `[REAL]` | 18 runtime tests: lifecycle/reaper, host-op drain, quotas, permission gates, path handle checks, 100 load/unload cycles |
@@ -27,8 +30,15 @@ machine (macOS), `[LIMIT]` known limitation.
 
 The previously reported M1 baseline was **72 tests**. The latest targeted M2 run passed
 **18 runtime tests** and **9 domain tests**; `cargo check --workspace --all-targets` also passed.
-This is not a newly recomputed workspace-wide test total. Library crates deny `unwrap_used`,
-`expect_used`, and `panic`.
+The core slice adds **22 unit tests** in `wshort-core` and **21 integration tests** against
+an in-process test double that is compiled only into `crates/wshort-core/tests/`. The plugin
+slice adds **26 unit tests** and **4 integration tests** with real temporary directories.
+Workspace-wide totals are not recomputed here. This is not a claim that the
+workspace lint gate is green: `cargo clippy --workspace --all-targets -- -D warnings` still
+reports pre-existing `await_holding_lock` findings in runtime tests, while
+`cargo clippy -p wshort-domain -p wshort-core --all-targets -- -D warnings` is clean.
+Library crates deny `unwrap_used`, `expect_used`, and `panic`. There is no mock adapter crate:
+`wshort-word-mock` was removed, and test doubles never enter the shipped surface.
 
 ## Deliberately not implemented yet
 
@@ -36,6 +46,7 @@ This is not a newly recomputed workspace-wide test total. Library crates deny `u
 |---|---|---|
 | Tauri shell (tray, single instance, window) | `[DOC]` | WS-108 deferred to M4; adds a heavy build to a headless macOS environment and cannot be verified without a display |
 | Word COM adapter | `[WINDOWS]` | needs Windows + desktop Word (M6); `doctor` reports `skip` |
+| Plugin signature, multi-version resolution, strike/quarantine | `[DOC]` | M11 lanjutan; discovery/graph/FSM sudah ada |
 | `WH_KEYBOARD_LL` hook + context gate | `[WINDOWS]` | needs Windows (M6) |
 | JSON-RPC bridge, local API server | `[DOC]` | M3 |
 | Office.js add-in | `[DOC]` | M7 |
