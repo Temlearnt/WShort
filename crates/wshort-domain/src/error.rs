@@ -143,6 +143,15 @@ pub enum WShortError {
     #[error("unsupported on this platform: {feature}")]
     UnsupportedPlatform { feature: String },
 
+    #[error("invalid params for {method}: {detail}")]
+    InvalidParams { method: String, detail: String },
+
+    #[error("unknown method: {method}")]
+    MethodNotFound { method: String },
+
+    #[error("capability unavailable on this host: {capability}")]
+    CapabilityUnavailable { capability: String },
+
     #[error("i/o error at {path}: {message}")]
     Io { path: String, message: String },
 
@@ -188,6 +197,9 @@ impl WShortError {
             Self::ConfigInvalid { .. } => "WSH-CFG-0601",
             Self::MigrationFailed { .. } => "WSH-CFG-0602",
             Self::UnsupportedPlatform { .. } => "WSH-SYS-0802",
+            Self::InvalidParams { .. } => "WSH-SYS-0803",
+            Self::MethodNotFound { .. } => "WSH-SYS-0804",
+            Self::CapabilityUnavailable { .. } => "WSH-SYS-0805",
             Self::Io { .. } => "WSH-SYS-0801",
             Self::Internal { .. } => "WSH-SYS-0899",
         }
@@ -214,6 +226,9 @@ impl WShortError {
             | Self::ConfigInvalid { .. }
             | Self::MigrationFailed { .. }
             | Self::UnsupportedPlatform { .. }
+            | Self::InvalidParams { .. }
+            | Self::MethodNotFound { .. }
+            | Self::CapabilityUnavailable { .. }
             | Self::ModuleResolveDenied { .. }
             | Self::ApiVersionMismatch { .. }
             | Self::IdempotencyKeyRequired { .. }
@@ -348,6 +363,14 @@ mod tests {
             },
             WShortError::UnsupportedPlatform {
                 feature: "f".into(),
+            },
+            WShortError::InvalidParams {
+                method: "m".into(),
+                detail: "d".into(),
+            },
+            WShortError::MethodNotFound { method: "m".into() },
+            WShortError::CapabilityUnavailable {
+                capability: "c".into(),
             },
             WShortError::Io {
                 path: "p".into(),

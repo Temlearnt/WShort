@@ -7,6 +7,11 @@ license.workspace = true
 
 [dependencies]
 wshort-domain = { path = "../wshort-domain" }
+serde_json = { workspace = true }
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 [lints]
 workspace = true

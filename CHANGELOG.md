@@ -7,6 +7,17 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Added
 
+- `wshort-core` use-case slice: `WordPort`/`Clock` ports, typed
+  `document.*` method table, permission and capability gates, request timeout,
+  and a per-principal idempotency table. Mutations require a client-supplied
+  key; adapter errors and timeouts leave the result `IdempotencyUnknown`
+  instead of replaying a partial mutation.
+- Domain types `CommandSpec`/`CommandRegistry`, `Permission`/`Capability` sets,
+  `DocumentOp`, `DocumentContext`, and `ExecutionResult`.
+- New stable errors `WSH-SYS-0803` (invalid params), `0804` (unknown method),
+  and `0805` (capability unavailable).
+- ADR-0020 records the port, async, registry, and idempotency decisions and
+  updates the architecture diagrams.
 - New runtime errors `WSH-RT-0520` through `0526` for API version and
   idempotency failures.
 - `wshort:api` now validates parameters, snapshots them as JSON text before the
@@ -40,6 +51,13 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 - `scripts/sync-vendor-v8.ps1` menyalin ulang vendor dari registry, menerapkan kembali patch,
   memverifikasi versi ter-pin, dan menjaga lisensi MIT; `vendor/v8/PATCHES.md` mencatat delta.
 - `docs/BUILD.md` (toolchain, batasan symlink lintas drive, re-sync vendor) dan ADR-0019.
+
+### Fixed
+
+- Config watcher tidak lagi membuang perubahan yang teramati saat file sedang
+  ditulis: setelah debounce, signature stabil dibandingkan dengan baseline
+  terakhir dan event tetap dikirim. Sebelumnya snapshot antara (mis. file
+  ter-truncate) dijadikan baseline baru sehingga `Changed` hilang.
 
 ### Changed
 

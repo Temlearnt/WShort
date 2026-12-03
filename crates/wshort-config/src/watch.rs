@@ -51,20 +51,29 @@ impl ConfigWatcher {
         let handle = thread::spawn(move || {
             while !stop_flag.load(Ordering::Relaxed) {
                 thread::sleep(opts.poll_interval);
-                let now = signature(&path);
-                if now == last {
+                let current = signature(&path);
+                if current == last {
                     continue;
                 }
 
-                // Wait for the writer to settle, then re-check. Editors often do
-                // write-truncate-then-write, which would otherwise fire twice.
-                thread::sleep(opts.debounce);
-                let settled = signature(&path);
-                if settled != now {
-                    last = settled;
+                // Wait for the writer to settle before reacting. A write may be
+                // observed mid-truncate; keep polling until the signature is
+                // stable, then emit for the stable value. Dropping the event
+                // here would lose a change that landed during the debounce.
+                let mut settled = current;
+                loop {
+                    thread::sleep(opts.debounce);
+                    let next = signature(&path);
+                    if next == settled {
+                        break;
+                    }
+                    settled = next;
+                }
+
+                if settled == last {
                     continue;
                 }
-                last = now;
+                last = settled;
 
                 let event = match settled {
                     None => WatchEvent::Removed,
