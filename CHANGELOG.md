@@ -14,6 +14,11 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
   instead of replaying a partial mutation.
 - Domain types `CommandSpec`/`CommandRegistry`, `Permission`/`Capability` sets,
   `DocumentOp`, `DocumentContext`, and `ExecutionResult`.
+- `wshort-plugin` nyata: validasi `plugin.json` yang ketat (`deny_unknown_fields`,
+  schema version, id `@scope/name`, semver, path relatif, chord), discovery satu
+  level dengan penolakan symlink dan batas 20 MiB/512 plugin, dependency graph
+  deterministik (blocked vs cycle), dan lifecycle FSM dengan transisi ilegal
+  yang fail closed.
 - New stable errors `WSH-SYS-0803` (invalid params), `0804` (unknown method),
   and `0805` (capability unavailable).
 - ADR-0020 records the port, async, registry, and idempotency decisions and
@@ -61,6 +66,9 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Changed
 
+- Nama wire `Permission` dan `Capability` di `wshort-domain` memakai titik
+  (`document.read`, `document.readContext`) agar cocok dengan tabel method,
+  manifest, dan `API_SPECIFICATION.md`; sebelumnya camelCase.
 - Engine crate kini vendored sebagai package `wshort-v8`; `deno_v8` di-fork ke
   `vendor/deno-v8` agar seluruh graph memakai `wshort-v8`, bukan package `v8`.
 - `WSH-RT-0506` kini berarti `PluginQuarantined`; `OutstandingHostOps` memakai
@@ -80,6 +88,8 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 ### Validation
 
 - Lulus: `cargo test -p wshort-core --all-targets` (22 unit + 21 integration).
+- Lulus: `cargo test -p wshort-plugin` (26 unit + 4 integration) dan
+  `cargo clippy -p wshort-plugin --all-targets -- -D warnings`.
 - Lulus: `cargo test -p wshort-domain -p wshort-runtime` (9 tes domain dan 18 tes runtime).
 - Lulus: `cargo check --workspace --all-targets` dan `git diff --check`.
 - Tes lokal mencakup 100 siklus load/unload, host-op drain, promise yang tidak settle, cancellation,

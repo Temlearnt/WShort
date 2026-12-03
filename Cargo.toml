@@ -6,6 +6,7 @@ members = [
   "crates/wshort-core",
   "crates/wshort-shortcut",
   "crates/wshort-config",
+  "crates/wshort-plugin",
   "crates/wshort-runtime",
   "crates/bench-check",
   "xtask",
@@ -27,6 +28,7 @@ jsonschema = { version = "0.30", default-features = false }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 tempfile = "3"
+semver = { version = "1", features = ["serde"] }
 
 [profile.release]
 lto = "thin"

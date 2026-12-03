@@ -171,6 +171,10 @@ pub enum PluginStatus {
 }
 ```
 
+Implementasi discovery, validasi manifest, dependency graph, dan FSM ada di
+`crates/wshort-plugin`. Field runtime (`error`, `strikes`, `loaded_at`) dan
+signature belum diimplementasikan; tipe di atas tetap target kontrak.
+
 ```ts
 export type PluginStatus =
   | "discovered" | "validated" | "loaded" | "initialized" | "active"

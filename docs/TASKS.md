@@ -250,6 +250,21 @@ Perintah verifikasi lokal terakhir: `cargo test -p wshort-domain -p wshort-runti
 | WS-1110 | Plugin contoh `caption-pro` | WS-1106 | 2.0 | End-to-end |
 | WS-1111 | CLI `wshort plugin check` | WS-1101 | 1.0 | Typecheck + lint |
 
+### Status M11 (2026-12-03)
+
+| ID | Status | Bukti / catatan |
+|---|---|---|
+| WS-1101 | DONE | Manifest strict + validator; unknown field/permission/chord/path ditolak (`WSH-PLUG-0401`) |
+| WS-1102 | DONE | Discovery satu level, symlink ditolak, batas 20 MiB / 512 plugin / 256 KiB manifest |
+| WS-1103 | DONE | Kahn deterministik; dependency hilang/mismatch menjadi blocked dan menjalar |
+| WS-1104 | WIP | Kompatibilitas semver dan alasan konflik eksplisit; resolusi multi-versi belum |
+| WS-1105 | DONE | FSM eksplisit dengan transisi ilegal `WSH-PLUG-0407` dan history |
+| WS-1106 | TODO | `onActivate`/`onDeactivate` tetap di runtime |
+| WS-1107 | TODO | Strike/quarantine tetap di runtime |
+| WS-1108 | TODO | Permission UI/revoke butuh API + UI |
+| WS-1110 | TODO | Plugin contoh butuh runtime wiring |
+| WS-1111 | TODO | CLI `plugin check` belum ada |
+
 ## M12 — Security & Testing (14 d)
 
 | ID | Task | Dep | Est | DoD |
