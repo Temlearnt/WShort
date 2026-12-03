@@ -1,26 +1,26 @@
-//! Deterministic test doubles for the ports.
+//! Test doubles, compiled only into integration tests.
 //!
-//! Enabled in normal builds so adapter crates and integration tests can reuse
-//! the same, behaviour-checked mocks instead of writing their own.
+//! These are not adapters and are never part of the shipped surface. The real
+//! Word adapter will be `wshort-word-com` (Windows); until it exists, orchestration
+//! is verified against this deterministic in-process implementation.
+
+#![allow(dead_code)]
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
+use wshort_core::{Clock, PortFuture, WordPort};
 use wshort_domain::{
     AffectedRange, Capability, CapabilitySet, DocumentContext, DocumentInfo, DocumentOp, OpOutcome,
     SelectionInfo, SelectionKind, WShortError,
 };
 
-use crate::ports::{Clock, PortFuture, WordPort};
-
-/// Clock that only moves when the test says so.
 #[derive(Debug, Default)]
-pub struct FixedClock {
+pub struct TestClock {
     now_ms: AtomicU64,
 }
 
-impl FixedClock {
-    #[must_use]
+impl TestClock {
     pub fn new(now_ms: u64) -> Self {
         Self {
             now_ms: AtomicU64::new(now_ms),
@@ -32,14 +32,12 @@ impl FixedClock {
     }
 }
 
-impl Clock for FixedClock {
+impl Clock for TestClock {
     fn now_ms(&self) -> u64 {
         self.now_ms.load(Ordering::SeqCst)
     }
 }
 
-/// An empty but structurally valid document context.
-#[must_use]
 pub fn empty_context() -> DocumentContext {
     DocumentContext {
         generation: 1,
@@ -57,23 +55,21 @@ pub fn empty_context() -> DocumentContext {
     }
 }
 
-/// In-memory `WordPort` that records every operation and can fail once.
 #[derive(Debug)]
-pub struct MockWord {
+pub struct TestWord {
     capabilities: CapabilitySet,
     context: DocumentContext,
     calls: Mutex<Vec<DocumentOp>>,
     fail_once: Mutex<Option<WShortError>>,
 }
 
-impl Default for MockWord {
+impl Default for TestWord {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl MockWord {
-    #[must_use]
+impl TestWord {
     pub fn new() -> Self {
         Self {
             capabilities: CapabilitySet::all(),
@@ -83,7 +79,6 @@ impl MockWord {
         }
     }
 
-    #[must_use]
     pub fn without_capability(mut self, capability: Capability) -> Self {
         let remaining = Capability::ALL
             .into_iter()
@@ -92,20 +87,17 @@ impl MockWord {
         self
     }
 
-    #[must_use]
     pub fn with_context(mut self, context: DocumentContext) -> Self {
         self.context = context;
         self
     }
 
-    /// Fail the next [`WordPort::apply`] with `error`.
     pub fn fail_next_apply(&self, error: WShortError) {
         if let Ok(mut slot) = self.fail_once.lock() {
             *slot = Some(error);
         }
     }
 
-    #[must_use]
     pub fn calls(&self) -> Vec<DocumentOp> {
         match self.calls.lock() {
             Ok(calls) => calls.clone(),
@@ -113,7 +105,6 @@ impl MockWord {
         }
     }
 
-    #[must_use]
     pub fn call_count(&self) -> usize {
         match self.calls.lock() {
             Ok(calls) => calls.len(),
@@ -122,7 +113,7 @@ impl MockWord {
     }
 }
 
-impl WordPort for MockWord {
+impl WordPort for TestWord {
     fn capabilities(&self) -> CapabilitySet {
         self.capabilities.clone()
     }
@@ -149,38 +140,5 @@ impl WordPort for MockWord {
                 }),
             }
         })
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fixed_clock_only_moves_on_advance() {
-        let clock = FixedClock::new(10);
-        assert_eq!(clock.now_ms(), 10);
-        clock.advance(5);
-        assert_eq!(clock.now_ms(), 15);
-    }
-
-    #[test]
-    fn mock_word_records_calls() {
-        let word = MockWord::new();
-        let future = word.apply(DocumentOp::UpdateFields {
-            scope: wshort_domain::FieldScope::All,
-        });
-        drop(future);
-        assert_eq!(word.call_count(), 1);
-    }
-
-    #[test]
-    fn mock_word_can_drop_one_capability() {
-        let word = MockWord::new().without_capability(Capability::DocumentApplyStyle);
-        assert!(!word.capabilities().supports(Capability::DocumentApplyStyle));
-        assert!(word
-            .capabilities()
-            .supports(Capability::DocumentReadContext));
     }
 }

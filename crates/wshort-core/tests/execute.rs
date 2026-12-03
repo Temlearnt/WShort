@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::json;
-use wshort_core::testing::{empty_context, FixedClock, MockWord};
+mod support;
+
+use support::{empty_context, TestClock, TestWord};
 use wshort_core::{CommandRoute, Core, IdempotencyConfig, Principal, WordPort};
 use wshort_domain::{
     Capability, CapabilitySet, CommandCategory, CommandId, CommandSpec, DocumentOp, FieldScope,
@@ -15,9 +17,9 @@ use wshort_domain::{
 
 const KEY: &str = "01J8ZABCDEFG";
 
-fn setup() -> (Core, Arc<MockWord>, Arc<FixedClock>) {
-    let word = Arc::new(MockWord::new());
-    let clock = Arc::new(FixedClock::new(1_000));
+fn setup() -> (Core, Arc<TestWord>, Arc<TestClock>) {
+    let word = Arc::new(TestWord::new());
+    let clock = Arc::new(TestClock::new(1_000));
     let core = Core::new(word.clone(), clock.clone());
     (core, word, clock)
 }
@@ -152,8 +154,8 @@ async fn permission_is_checked_before_the_adapter_runs() {
 
 #[tokio::test]
 async fn missing_capability_is_reported_as_unsupported() {
-    let word = Arc::new(MockWord::new().without_capability(Capability::DocumentApplyStyle));
-    let clock = Arc::new(FixedClock::new(1_000));
+    let word = Arc::new(TestWord::new().without_capability(Capability::DocumentApplyStyle));
+    let clock = Arc::new(TestClock::new(1_000));
     let core = Core::new(word.clone(), clock);
     let error = core
         .execute_document_op(
@@ -268,8 +270,8 @@ async fn adapter_failure_leaves_an_unknown_result() {
 
 #[tokio::test]
 async fn table_capacity_is_enforced_per_plugin() {
-    let word = Arc::new(MockWord::new());
-    let clock = Arc::new(FixedClock::new(1_000));
+    let word = Arc::new(TestWord::new());
+    let clock = Arc::new(TestClock::new(1_000));
     let core = Core::with_config(
         word,
         clock,
@@ -302,8 +304,8 @@ async fn table_capacity_is_enforced_per_plugin() {
 
 #[tokio::test]
 async fn oversized_result_is_not_replayed() {
-    let word = Arc::new(MockWord::new());
-    let clock = Arc::new(FixedClock::new(1_000));
+    let word = Arc::new(TestWord::new());
+    let clock = Arc::new(TestClock::new(1_000));
     let core = Core::with_config(
         word.clone(),
         clock,
@@ -337,8 +339,8 @@ async fn oversized_result_is_not_replayed() {
 #[tokio::test]
 async fn context_read_checks_permission_and_capability() {
     let context = empty_context();
-    let word = Arc::new(MockWord::new().with_context(context.clone()));
-    let clock = Arc::new(FixedClock::new(1_000));
+    let word = Arc::new(TestWord::new().with_context(context.clone()));
+    let clock = Arc::new(TestClock::new(1_000));
     let core = Core::new(word.clone(), clock);
 
     let read = core.read_context(&Principal::desktop()).await.unwrap();
@@ -348,8 +350,8 @@ async fn context_read_checks_permission_and_capability() {
     let error = core.read_context(&no_read).await.unwrap_err();
     assert_eq!(error.code(), "WSH-SEC-0703");
 
-    let word = Arc::new(MockWord::new().without_capability(Capability::DocumentReadContext));
-    let core = Core::new(word, Arc::new(FixedClock::new(1_000)));
+    let word = Arc::new(TestWord::new().without_capability(Capability::DocumentReadContext));
+    let core = Core::new(word, Arc::new(TestClock::new(1_000)));
     let error = core.read_context(&Principal::desktop()).await.unwrap_err();
     assert_eq!(error.code(), "WSH-SYS-0805");
 }
@@ -474,8 +476,8 @@ async fn read_context_reports_selection_kind() {
     let mut context = empty_context();
     context.selection.kind = SelectionKind::Text;
     context.selection.text_preview = "hello".to_owned();
-    let word = Arc::new(MockWord::new().with_context(context));
-    let core = Core::new(word, Arc::new(FixedClock::new(1_000)));
+    let word = Arc::new(TestWord::new().with_context(context));
+    let core = Core::new(word, Arc::new(TestClock::new(1_000)));
     let read = core.read_context(&Principal::desktop()).await.unwrap();
     assert_eq!(read.selection.kind, SelectionKind::Text);
     assert_eq!(read.selection.text_preview, "hello");
@@ -504,7 +506,7 @@ impl WordPort for SlowWord {
 
 #[tokio::test]
 async fn timeout_is_reported_and_result_stays_unknown() {
-    let clock = Arc::new(FixedClock::new(1_000));
+    let clock = Arc::new(TestClock::new(1_000));
     let core = Core::new(Arc::new(SlowWord), clock).request_timeout(Duration::from_millis(1));
 
     let error = core

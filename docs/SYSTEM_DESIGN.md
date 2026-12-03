@@ -540,6 +540,6 @@ Aturan anti-destruktif:
 | Uji | Kesulitan | Pendekatan |
 |---|---|---|
 | LL hook + swallow | Butuh input nyata, tidak bisa di-mock penuh | Layer 1: unit test FSM; Layer 2: `SendInput` sintetis + flag `LLKHF_INJECTED` diabaikan → butuh flag test khusus; Layer 3: manual checklist |
-| COM | Butuh Word terpasang | `MockWordAdapter` untuk 90% logika; self-hosted Windows runner untuk sisanya |
+| COM | Butuh Word terpasang | Test double in-process di `crates/wshort-core/tests/support` untuk logika orchestration; self-hosted Windows runner untuk sisanya |
 | Field update | Hasil bergantung versi Word | Golden test yang toleran (parse hasil, bukan string persis) |
 | Office.js | Butuh add-in sideload | Playwright + Office on the web untuk subset API |

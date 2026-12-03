@@ -273,10 +273,33 @@ fn prune(inner: &mut Inner, now: u64, ttl_ms: u64) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::testing::FixedClock;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
-    fn table(config: IdempotencyConfig) -> (IdempotencyTable, Arc<FixedClock>) {
-        let clock = Arc::new(FixedClock::new(1_000));
+    #[derive(Debug, Default)]
+    struct TestClock {
+        now_ms: AtomicU64,
+    }
+
+    impl TestClock {
+        fn new(now_ms: u64) -> Self {
+            Self {
+                now_ms: AtomicU64::new(now_ms),
+            }
+        }
+
+        fn advance(&self, delta_ms: u64) {
+            self.now_ms.fetch_add(delta_ms, Ordering::SeqCst);
+        }
+    }
+
+    impl Clock for TestClock {
+        fn now_ms(&self) -> u64 {
+            self.now_ms.load(Ordering::SeqCst)
+        }
+    }
+
+    fn table(config: IdempotencyConfig) -> (IdempotencyTable, Arc<TestClock>) {
+        let clock = Arc::new(TestClock::new(1_000));
         (IdempotencyTable::new(clock.clone(), config), clock)
     }
 

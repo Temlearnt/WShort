@@ -71,8 +71,15 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 - Update atau uninstall plugin di Windows mensyaratkan unload karena root handle menahan
   penghapusan/rename selama plugin hidup.
 
+### Removed
+
+- Crate `wshort-word-mock` dihapus dan `wshort-core::testing` tidak lagi menjadi
+  bagian API publik. Test double `TestWord`/`TestClock` hanya dikompilasi ke
+  `crates/wshort-core/tests/support/`; tidak ada mock adapter yang dikirim.
+
 ### Validation
 
+- Lulus: `cargo test -p wshort-core --all-targets` (22 unit + 21 integration).
 - Lulus: `cargo test -p wshort-domain -p wshort-runtime` (9 tes domain dan 18 tes runtime).
 - Lulus: `cargo check --workspace --all-targets` dan `git diff --check`.
 - Tes lokal mencakup 100 siklus load/unload, host-op drain, promise yang tidak settle, cancellation,

@@ -1,6 +1,7 @@
 //! Shortcut index, matching and conflict detection (see ALGORITHMS.md §1.3-§1.4).
 //!
-//! Platform input (WH_KEYBOARD_LL) lives in `wshort-input-win`; this crate stays pure.
+//! Platform input (WH_KEYBOARD_LL) will live in `wshort-input-win` (belum dibuat);
+//! this crate stays pure.
 
 pub mod parse;
 

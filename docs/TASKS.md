@@ -176,7 +176,7 @@ Perintah verifikasi lokal terakhir: `cargo test -p wshort-domain -p wshort-runti
 | WS-609 | Verifikasi pasca-operasi | WS-608 | 1.0 | Gagal → rollback |
 | WS-610 | Batch + `ScreenUpdating` guard | WS-603 | 1.0 | Round-trip turun ≥ 50% |
 | WS-611 | Word events (selection/doc change) | WS-602 | 2.0 | Context cache invalid |
-| WS-612 | `MockWordAdapter` lengkap | WS-607 | 1.5 | 90% test tanpa Word |
+| WS-612 | Test double in-process untuk core | WS-607 | 1.5 | Hanya di `tests/`, bukan crate adapter |
 
 ## M7 — Formatting (12 d)
 

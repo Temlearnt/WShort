@@ -9,13 +9,12 @@ wshort/
 │  ├─ wshort-app/                 # composition root
 │  ├─ wshort-core/                # use cases
 │  ├─ wshort-domain/              # pure logic
-│  ├─ wshort-input-win/           # hook + context
-│  ├─ wshort-word-com/            # COM adapter
-│  ├─ wshort-word-mock/           # test adapter
+│  ├─ wshort-input-win/           # belum dibuat
+│  ├─ wshort-word-com/            # belum dibuat
 │  ├─ wshort-runtime/             # deno_core
-│  ├─ wshort-plugin/
+│  ├─ wshort-plugin/              # belum dibuat
 │  ├─ wshort-config/
-│  └─ wshort-api/
+│  └─ wshort-api/                 # belum dibuat
 ├─ apps/
 │  ├─ desktop/                    # Tauri + React
 │  ├─ addin/                      # Office.js
@@ -33,7 +32,7 @@ wshort/
 
 1. **Tanpa `unwrap`/`expect`/`panic!`** di jalur produksi:
    `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]` per crate.
-2. `unsafe` hanya di `wshort-input-win` dan `wshort-word-com`, wajib `// SAFETY:` + review dua orang.
+2. `unsafe` hanya di crate platform (`wshort-input-win`, `wshort-word-com`) saat dibuat, wajib `// SAFETY:` + review dua orang.
 3. Error: `thiserror` untuk library, `anyhow` hanya di binary/CLI. Setiap error domain punya
    kode `WSH-*` stabil.
 4. Tipe yang menyeberang batas (`serde`) wajib punya golden JSON di `tests/golden/`.

@@ -49,7 +49,7 @@ Domain tidak tahu apa-apa tentang COM, V8, HTTP, atau WebView.
 │     config::{Schema, Migration}                                      │
 ├──────────────────────────────────────────────────────────────────────┤
 │ L1  ADAPTERS (implement ports)                                       │
-│     ComWordAdapter · OfficeJsWordAdapter(proxy) · MockWordAdapter    │
+│     ComWordAdapter · OfficeJsWordAdapter(proxy)                      │
 │     DenoRuntime · FileConfigStore · SqliteStore · HttpRegistryClient │
 │     Win32Input · Win32Foreground · Clock · Logger                    │
 ├──────────────────────────────────────────────────────────────────────┤
@@ -75,7 +75,7 @@ pub trait Clock { fn now_ms(&self) -> u64; }   // injeksi waktu -> testable
 
 Port hidup di `wshort-core` karena memakai `Future` dan `Result` milik layer
 aplikasi; `wshort-domain` tetap murni tanpa async. Adapter
-(`wshort-word-com`, `wshort-word-mock`) bergantung ke `wshort-core` dan
+(`wshort-word-com`, saat dibuat) bergantung ke `wshort-core` dan
 mengimplementasikan trait tersebut. Alasan dan konsekuensinya ada di
 `docs/ADR/0020-core-layer-ports.md`.
 
@@ -87,23 +87,25 @@ untuk test. Ini **Command Pattern** pada level domain.
 
 ## 3. Inventaris komponen
 
+Baris bertanda **(rencana)** belum ada di workspace. Jangan mengimpor atau
+mengasumsikan crate tersebut sampai benar-benar dibuat.
+
 | Komponen | Tanggung jawab | Tidak boleh | Bergantung pada |
 |---|---|---|---|
 | `wshort-app` | Bootstrap, wiring, lifecycle | Logika domain | semua crate |
 | `wshort-core` | Use case orchestration | Panggilan COM langsung | domain + port milik sendiri |
 | `wshort-domain` | Aturan murni, tipe, algoritma | I/O, `std::fs`, `unsafe` | — |
 | `wshort-shortcut` | Normalisasi, matching, konflik | Menyentuh Word | domain |
-| `wshort-input-win` | LL hook, watchdog, context detect | Menjalankan command | domain, Win32 |
-| `wshort-word-com` | IDispatch, adapter Word | Kebijakan bisnis | core (port), domain, `windows` |
-| `wshort-word-mock` | Adapter palsu untuk test (scaffold; sementara `core::testing`) | — | core (port), domain |
+| `wshort-input-win` **(rencana)** | LL hook, watchdog, context detect | Menjalankan command | domain, Win32 |
+| `wshort-word-com` **(rencana)** | IDispatch, adapter Word | Kebijakan bisnis | core (port), domain, `windows` |
 | `wshort-runtime` | `deno_core`, loader, op bridge | Menyentuh Word | domain, `deno_core` |
-| `wshort-plugin` | Discovery, graph, lifecycle, izin | Eksekusi JS langsung | domain, runtime |
+| `wshort-plugin` **(rencana)** | Discovery, graph, lifecycle, izin | Eksekusi JS langsung | domain, runtime |
 | `wshort-config` | Schema, migrasi, persistensi | — | domain |
-| `wshort-api` | JSON-RPC/HTTP/WS server | Logika domain | core |
-| `wshort-desktop` | Tauri shell + React | — | api/core |
-| `wshort-sdk-js` | SDK untuk plugin & add-in | — | api (schema) |
-| `wshort-addin` | Office.js host (TS) | Asumsi akses native | sdk-js |
-| `wshort-web` | Registry/docs/preset | Akses core lokal | public API |
+| `wshort-api` **(rencana)** | JSON-RPC/HTTP/WS server | Logika domain | core |
+| `wshort-desktop` **(rencana)** | Tauri shell + React | — | api/core |
+| `wshort-sdk-js` **(rencana)** | SDK untuk plugin & add-in | — | api (schema) |
+| `wshort-addin` **(rencana)** | Office.js host (TS) | Asumsi akses native | sdk-js |
+| `wshort-web` **(rencana)** | Registry/docs/preset | Akses core lokal | public API |
 
 ---
 
@@ -135,7 +137,8 @@ interface" tidak berarti "satu proses untuk tiga interface"**.
 Kontrak logis didefinisikan **sekali** sebagai skema (`api/schema/document-ops.json`), lalu:
 - Host A mengimplementasikannya di Rust (`ComWordAdapter`).
 - Host B mengimplementasikannya di TypeScript (`OfficeJsWordAdapter`).
-- Test memakai `MockWordAdapter` yang mengimplementasikan kontrak yang sama.
+- Test memakai test double in-process di `crates/wshort-core/tests/support`.
+  Test double itu bukan adapter yang dikirim dan tidak menjadi bagian API publik.
 
 Yang **tidak** dilakukan: memaksa host B memanggil host A. Add-in tidak bisa memerintah
 proses Rust untuk "lakukan formatting" karena Rust-lah yang butuh akses ke Word — arah
@@ -267,13 +270,13 @@ flowchart LR
   rt --> domain
   inp[wshort-input-win] --> sc
   com[wshort-word-com] --> domain
-  mock[wshort-word-mock] --> domain
   com -->|"impl WordPort"| core
-  mock -->|"impl WordPort"| core
   core -.->|"Arc<dyn WordPort>"| com
-  core -.->|"Arc<dyn WordPort>"| mock
   desktop -->|"tauri::command"| api
 ```
+
+Node `api`, `plug`, `inp`, dan `com` adalah target arsitektur; crate-nya belum
+dibuat. Workspace saat ini hanya berisi crate yang tercantum di `Cargo.toml`.
 
 ### 7.3 Data flow — dari tombol sampai dokumen berubah
 

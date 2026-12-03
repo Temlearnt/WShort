@@ -6,8 +6,8 @@
 
 `wshort-core` sebelumnya hanya scaffold 8 baris dan tidak dipakai crate lain.
 `wshort-domain` hanya berisi `chord` dan `error`; file `ports.rs` yang disebut
-`ARCHITECTURE.md` section 2 tidak pernah ada. Semua adapter (COM, mock, input,
-API) juga masih scaffold.
+`ARCHITECTURE.md` section 2 tidak pernah ada. Crate adapter (COM, input, API)
+dan mock juga belum ada.
 
 Menulis use case sebelum kontraknya ada akan menghasilkan API yang ditemukan
 sendiri, lalu dibongkar saat adapter Word dan hook Windows datang. Karena itu
@@ -19,8 +19,8 @@ rumah registry method, dan pemilik idempotency.
 ### 1. Port dimiliki `wshort-core`, bukan `wshort-domain`
 
 - `WordPort` dan `Clock` didefinisikan di `crates/wshort-core/src/ports.rs`.
-- Adapter (`wshort-word-com`, `wshort-word-mock`) bergantung ke
-  `wshort-core` dan mengimplementasikan trait tersebut.
+- Adapter (`wshort-word-com`) bergantung ke `wshort-core` dan
+  mengimplementasikan trait tersebut.
 - `wshort-core` bergantung pada `Arc<dyn WordPort>`, tidak pernah pada adapter
   konkret.
 - Alasan: port memakai `Future`, `WShortError`, dan tipe dokumen milik layer
@@ -89,16 +89,17 @@ rumah registry method, dan pemilik idempotency.
 
 - `wshort-api` dan `wshort-app` dapat memanggil core tanpa mengetahui adapter
   Word mana yang aktif.
-- Test use case berjalan penuh dengan `MockWord` dan `FixedClock` tanpa V8,
-  COM, atau Windows.
+- Test use case berjalan penuh dengan test double in-process tanpa V8, COM,
+  atau Windows. Test double hanya dikompilasi ke `crates/wshort-core/tests/`
+  dan bukan bagian API publik.
 - Menambah method `document.*` wajib lewat `DOCUMENT_METHODS`; menambah
   command builtin wajib punya `CommandSpec` yang cocok dengan descriptor.
 - `wshort-domain` bertambah modul `command` dan `document`; error baru
   `WSH-SYS-0803` (params tidak valid), `0804` (method tidak dikenal), dan
   `0805` (capability tidak tersedia).
-- Klaim `[REAL]` hanya berlaku untuk jalur mock. Adapter Word dan hook tetap
-  `[WINDOWS]` sampai diuji di Windows.
-- `MockWord`/`FixedClock` sementara hidup di `wshort-core::testing`;
-  `wshort-word-mock` masih scaffold dan dapat menjadi re-export saat wiring M3.
-- JSON-RPC, WebSocket, dan Tauri command belum diimplementasikan; `wshort-api`
-  masih scaffold.
+- Klaim `[REAL]` hanya berlaku untuk jalur test double. Adapter Word dan hook
+  tetap `[WINDOWS]` sampai diuji di Windows.
+- Tidak ada mock adapter di crate yang dikirim. `wshort-word-mock` dihapus;
+  test double hidup di `crates/wshort-core/tests/support/`.
+- JSON-RPC, WebSocket, dan Tauri command belum diimplementasikan; crate
+  `wshort-api` belum dibuat.

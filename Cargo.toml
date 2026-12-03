@@ -6,12 +6,7 @@ members = [
   "crates/wshort-core",
   "crates/wshort-shortcut",
   "crates/wshort-config",
-  "crates/wshort-plugin",
   "crates/wshort-runtime",
-  "crates/wshort-api",
-  "crates/wshort-word-com",
-  "crates/wshort-word-mock",
-  "crates/wshort-input-win",
   "crates/bench-check",
   "xtask",
 ]

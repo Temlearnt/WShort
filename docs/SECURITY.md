@@ -39,6 +39,10 @@ Dokumen ini tidak menjanjikan "aman". Ia mendefinisikan **apa yang dilindungi**,
 └──────────────────────────────────────────────────────────────┘
 ```
 
+`wshort-api`, `wshort-word-com`, dan `wshort-input-win` adalah target boundary;
+crate-nya belum dibuat. Saat ini hanya crate yang tercantum di `Cargo.toml`
+yang ada.
+
 **Pernyataan jujur:** embedded JS runtime **bukan** sandbox OS. Setiap plugin punya isolate
 sendiri, jadi `globalThis`, heap, dan termination tidak dibagi dengan plugin lain. Plugin tetap
 berjalan dalam proses dan hak OS WShort yang sama, serta dapat memanggil op runtime langsung;

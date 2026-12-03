@@ -15,7 +15,6 @@ pub mod executor;
 pub mod idempotency;
 pub mod methods;
 pub mod ports;
-pub mod testing;
 
 pub use executor::{CommandRoute, Core, Principal, DEFAULT_REQUEST_TIMEOUT};
 pub use idempotency::{Begin, IdempotencyConfig, IdempotencyKey, IdempotencyTable};
