@@ -28,8 +28,9 @@ yang sudah diterbitkan. Gunakan format kapital `V-...` untuk tag rilis baru.
 ## Deskripsi tag
 
 Gunakan annotated tag. Deskripsi harus menyebut perubahan yang dirilis, bukti pengujian, dan
-batasan penting yang belum diverifikasi. Jangan membuat tag sebelum perubahan yang dimaksud
-sudah tercatat di commit dan working tree bersih.
+batasan penting yang belum diverifikasi. Tag rilis dibuat dari branch `production` setelah
+promosi staging lulus. Jangan membuat tag sebelum perubahan yang dimaksud sudah tercatat di
+commit dan working tree bersih.
 
 Contoh:
 
