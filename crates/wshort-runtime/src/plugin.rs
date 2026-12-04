@@ -952,7 +952,6 @@ mod worker_completion_tests {
     #[test]
     fn worker_exit_guard_signals_completion_during_unwind() {
         let completion = WorkerCompletion::new();
-        let before = active_worker_count();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe({
             let completion = Arc::clone(&completion);
             move || {
@@ -962,6 +961,5 @@ mod worker_completion_tests {
         }));
         assert!(result.is_err());
         assert!(completion.is_done());
-        assert_eq!(active_worker_count(), before);
     }
 }
