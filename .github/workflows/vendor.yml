@@ -53,4 +53,5 @@ jobs:
           fetch deno_v8 vendor/deno-v8/Cargo.toml
           echo "VENDOR_REGISTRY_SRC=$src_tar" >> "$GITHUB_ENV"
       - name: Check vendored V8 stack
+        shell: bash
         run: cargo xtask sync-vendor-v8 --check --registry-src "$VENDOR_REGISTRY_SRC"

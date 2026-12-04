@@ -21,8 +21,11 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
   yang fail closed.
 - `wshort-runtime` host wiring: `load_directory` melakukan discover/plan/load ke
   `RuntimeHandle` dengan transisi lifecycle, konversi permission domain ke host-op
-  grant, dan laporan per-plugin (blocked/failed/active). `wshort doctor` melapor
-  discover+plan plugin nyata.
+  grant, dan laporan per-plugin (blocked/failed/active/quarantined). `wshort doctor` melapor
+  discover+plan plugin nyata; CLI `wshort plugin list/check/load` ditambah.
+- WS-1106/WS-1107: `onActivate` timeout 3s diberi strike, command/script fault
+  non-domain dicatat sebagai strike, dan 3 strike dalam 10 menit mengarantina
+  plugin (load diblokir, worker dihentikan).
 - New stable errors `WSH-SYS-0803` (invalid params), `0804` (unknown method),
   and `0805` (capability unavailable).
 - ADR-0020 records the port, async, registry, and idempotency decisions and

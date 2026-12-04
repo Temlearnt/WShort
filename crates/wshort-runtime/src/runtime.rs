@@ -24,6 +24,7 @@ pub struct RuntimeConfig {
     pub host: Arc<dyn crate::context::HostDispatcher>,
     pub cache: Arc<crate::cache::ModuleCache>,
     pub default_limits: RuntimeLimits,
+    pub strike_policy: Arc<Mutex<wshort_plugin::StrikePolicy>>,
 }
 
 impl RuntimeConfig {
@@ -33,6 +34,7 @@ impl RuntimeConfig {
             host,
             cache: Arc::new(crate::cache::ModuleCache::default()),
             default_limits: RuntimeLimits::default(),
+            strike_policy: Arc::new(Mutex::new(wshort_plugin::StrikePolicy::with_defaults())),
         }
     }
 }
@@ -139,6 +141,55 @@ impl RuntimeHandle {
         }
     }
 
+    /// Record a plugin fault for WS-1107 strike/quarantine policy.
+    #[must_use]
+    pub fn record_plugin_fault(
+        &self,
+        plugin: &PluginId,
+        error: &WShortError,
+    ) -> wshort_plugin::StrikeOutcome {
+        if !error.counts_toward_plugin_strike() {
+            return wshort_plugin::StrikeOutcome {
+                strikes_in_window: 0,
+                quarantined: self.is_policy_quarantined(plugin),
+            };
+        }
+        let outcome = self
+            .inner
+            .config
+            .strike_policy
+            .lock()
+            .map(|mut policy| policy.record(plugin.as_str(), std::time::Instant::now()))
+            .unwrap_or(wshort_plugin::StrikeOutcome {
+                strikes_in_window: 0,
+                quarantined: true,
+            });
+        if outcome.quarantined {
+            tracing::warn!(
+                plugin = %plugin,
+                strikes = outcome.strikes_in_window,
+                "plugin quarantined by strike policy"
+            );
+        }
+        outcome
+    }
+
+    #[must_use]
+    pub fn is_policy_quarantined(&self, plugin: &PluginId) -> bool {
+        self.inner
+            .config
+            .strike_policy
+            .lock()
+            .map(|policy| policy.is_quarantined(plugin.as_str()))
+            .unwrap_or(true)
+    }
+
+    pub fn clear_plugin_strikes(&self, plugin: &PluginId) {
+        if let Ok(mut policy) = self.inner.config.strike_policy.lock() {
+            policy.clear(plugin.as_str());
+        }
+    }
+
     pub async fn load_plugin(&self, mut spec: PluginSpec) -> Result<PluginHandle, WShortError> {
         if self.inner.shutting_down.load(Ordering::Acquire) {
             return Err(WShortError::RuntimeShuttingDown);
@@ -177,6 +228,13 @@ impl RuntimeHandle {
             .lock()
             .map(|q| q.contains(&spec.id))
             .unwrap_or(true)
+            || self
+                .inner
+                .config
+                .strike_policy
+                .lock()
+                .map(|p| p.is_quarantined(spec.id.as_str()))
+                .unwrap_or(true)
         {
             return Err(WShortError::PluginQuarantined {
                 plugin: spec.id.to_string(),
@@ -262,21 +320,26 @@ impl RuntimeHandle {
         match ready {
             Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(error))) => {
+                let _ = self.record_plugin_fault(&spec.id, &error);
                 if completion.wait(limits.worker_termination_grace).await {
                     let _ = tokio::task::spawn_blocking(move || join.join()).await;
                 }
                 return Err(error);
             }
             Ok(Err(_)) => {
-                return Err(WShortError::RuntimeInitFailed {
+                let error = WShortError::RuntimeInitFailed {
                     message: format!("plugin thread exited before readiness: {}", spec.id),
-                });
+                };
+                let _ = self.record_plugin_fault(&spec.id, &error);
+                return Err(error);
             }
             Err(_) => {
                 state.terminate(TerminationReason::Timeout);
-                return Err(WShortError::RuntimeInitFailed {
+                let error = WShortError::RuntimeInitFailed {
                     message: format!("plugin init timed out: {}", spec.id),
-                });
+                };
+                let _ = self.record_plugin_fault(&spec.id, &error);
+                return Err(error);
             }
         }
 
@@ -310,6 +373,7 @@ impl RuntimeHandle {
                 Ok(handle)
             }
             Ok(Ok(Err(error))) => {
+                let _ = self.record_plugin_fault(&spec.id, &error);
                 let status = handle.shutdown().await?;
                 let mut plugins =
                     self.inner
@@ -330,6 +394,10 @@ impl RuntimeHandle {
                 Err(error)
             }
             Ok(Err(_)) => {
+                let error = WShortError::RuntimeInitFailed {
+                    message: format!("plugin thread exited during activation: {}", spec.id),
+                };
+                let _ = self.record_plugin_fault(&spec.id, &error);
                 let status = handle.shutdown().await?;
                 let mut plugins =
                     self.inner
@@ -347,12 +415,15 @@ impl RuntimeHandle {
                     &host_tasks,
                     &host_runtime,
                 );
-                Err(WShortError::RuntimeInitFailed {
-                    message: format!("plugin thread exited during activation: {}", spec.id),
-                })
+                Err(error)
             }
             Err(_) => {
                 handle.terminate(TerminationReason::Timeout);
+                let error = WShortError::RuntimeTerminated {
+                    plugin: spec.id.to_string(),
+                    reason: "activation timeout".to_owned(),
+                };
+                let _ = self.record_plugin_fault(&spec.id, &error);
                 let status = handle.shutdown().await?;
                 let mut plugins =
                     self.inner
@@ -370,10 +441,7 @@ impl RuntimeHandle {
                     &host_tasks,
                     &host_runtime,
                 );
-                Err(WShortError::RuntimeTerminated {
-                    plugin: spec.id.to_string(),
-                    reason: "activation timeout".to_owned(),
-                })
+                Err(error)
             }
         }
     }
