@@ -299,6 +299,20 @@ impl WShortError {
         )
     }
 
+    /// Whether this error counts toward plugin strike/quarantine policy (WS-1107).
+    ///
+    /// Domain/config/user errors do not count; plugin runtime faults do.
+    #[must_use]
+    pub fn counts_toward_plugin_strike(&self) -> bool {
+        matches!(
+            self,
+            Self::ScriptError { .. }
+                | Self::Timeout { .. }
+                | Self::RuntimeTerminated { .. }
+                | Self::RuntimeInitFailed { .. }
+        )
+    }
+
     #[must_use]
     pub fn info(&self) -> ErrorInfo {
         self.info_with_trace(new_trace_id())

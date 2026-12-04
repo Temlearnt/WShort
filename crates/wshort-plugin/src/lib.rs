@@ -9,6 +9,7 @@ pub mod discover;
 pub mod graph;
 pub mod lifecycle;
 pub mod manifest;
+pub mod quarantine;
 
 pub use discover::{
     discover, plan_discovered, DiscoveredPlugin, DiscoveryLimits, DEFAULT_MAX_PLUGINS,
@@ -19,6 +20,9 @@ pub use lifecycle::{Lifecycle, PluginState, Transition};
 pub use manifest::{
     is_valid_plugin_id, validate_relative_path, Author, Contributions, Engines, HostVersions,
     PluginCommand, PluginManifest, MANIFEST_FILE, MAX_MANIFEST_BYTES, SUPPORTED_SCHEMA_VERSION,
+};
+pub use quarantine::{
+    StrikeOutcome, StrikePolicy, StrikeTracker, DEFAULT_STRIKE_LIMIT, DEFAULT_STRIKE_WINDOW,
 };
 
 #[cfg(test)]

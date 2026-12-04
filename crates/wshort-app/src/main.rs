@@ -22,21 +22,34 @@ wshort — keyboard-first formatting for Microsoft Word
 
 USAGE:
     wshort [OPTIONS]
+    wshort plugin <list|check|load> [OPTIONS]
 
 OPTIONS:
     --doctor              Run environment and configuration checks, then exit
-    --json                With --doctor: machine-readable output
+    --json                Machine-readable output (with --doctor or plugin commands)
     --config <PATH>       Use a specific configuration file
     --safe-mode           Ignore user configuration (embedded defaults, no plugins)
     --watch               Keep running and watch the config file until Enter
     -V, --version         Print version
     -h, --help            Print this help
 
+PLUGIN COMMANDS:
+    plugin list           Discover plugins and print manifest summary
+    plugin check          Discover + dependency plan (no plugin code execution)
+    plugin load           Discover + plan + load plugins in runtime (executes plugin code)
+
 EXIT CODES:
     0  success
     1  warnings only (doctor)
     2  errors
 ";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PluginAction {
+    List,
+    Check,
+    Load,
+}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Cli {
@@ -47,11 +60,25 @@ struct Cli {
     version: bool,
     help: bool,
     config: Option<PathBuf>,
+    plugin: Option<PluginAction>,
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut cli = Cli::default();
-    let mut iter = args.into_iter();
+    let mut iter = args.into_iter().peekable();
+
+    if matches!(iter.peek().map(String::as_str), Some("plugin")) {
+        iter.next();
+        let action = iter
+            .next()
+            .ok_or("plugin requires an action: list, check, or load")?;
+        cli.plugin = Some(match action.as_str() {
+            "list" => PluginAction::List,
+            "check" => PluginAction::Check,
+            "load" => PluginAction::Load,
+            other => return Err(format!("unknown plugin action '{other}'")),
+        });
+    }
 
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -78,8 +105,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
         }
     }
 
-    if cli.json && !cli.doctor {
-        return Err("--json is only valid with --doctor".to_string());
+    if cli.json && !cli.doctor && cli.plugin.is_none() {
+        return Err("--json is only valid with --doctor or plugin commands".to_string());
     }
 
     Ok(cli)
@@ -107,8 +134,154 @@ fn main() -> ExitCode {
     run(cli)
 }
 
+fn plugin_host_versions() -> wshort_plugin::HostVersions {
+    wshort_plugin::HostVersions::new(
+        semver::Version::parse("1.0.0").unwrap_or_else(|_| semver::Version::new(1, 0, 0)),
+        semver::Version::parse(env!("CARGO_PKG_VERSION"))
+            .unwrap_or_else(|_| semver::Version::new(0, 0, 0)),
+    )
+}
+
+fn run_plugin(action: PluginAction, config_path: &std::path::Path, json: bool) -> ExitCode {
+    let plugins_dir = config_path
+        .parent()
+        .map(|p| p.join("plugins"))
+        .unwrap_or_else(paths::plugins_dir);
+    let host = plugin_host_versions();
+    let limits = wshort_plugin::DiscoveryLimits::default();
+
+    match action {
+        PluginAction::List | PluginAction::Check => {
+            let discovered = match wshort_plugin::discover(&plugins_dir, &host, &limits) {
+                Ok(p) => p,
+                Err(error) => {
+                    eprintln!("plugin discovery failed: {error} [{}]", error.code());
+                    return ExitCode::from(2);
+                }
+            };
+            let plan = match wshort_plugin::plan_discovered(&discovered) {
+                Ok(p) => p,
+                Err(error) => {
+                    eprintln!("plugin plan failed: {error} [{}]", error.code());
+                    return ExitCode::from(2);
+                }
+            };
+            if json {
+                let report = serde_json::json!({
+                    "pluginsDir": plugins_dir.display().to_string(),
+                    "discovered": discovered.iter().map(|p| serde_json::json!({
+                        "id": p.manifest.id,
+                        "version": p.manifest.version.to_string(),
+                        "entry": p.manifest.entry,
+                        "permissions": p.manifest.permissions.iter().map(|perm| perm.as_str()).collect::<Vec<_>>(),
+                    })).collect::<Vec<_>>(),
+                    "loadOrder": plan.order(),
+                    "blocked": plan.blocked().iter().map(|(id, reason)| serde_json::json!({"id": id, "reason": reason.to_string()})).collect::<Vec<_>>(),
+                });
+                match serde_json::to_string_pretty(&report) {
+                    Ok(text) => println!("{text}"),
+                    Err(error) => eprintln!("error: could not serialize report: {error}"),
+                }
+            } else {
+                println!("plugins: {}", plugins_dir.display());
+                for p in &discovered {
+                    println!(
+                        "  - {}@{} ({})",
+                        p.manifest.id, p.manifest.version, p.manifest.entry
+                    );
+                }
+                println!(
+                    "load order: {}",
+                    if plan.order().is_empty() {
+                        "(none)".to_string()
+                    } else {
+                        plan.order().join(", ")
+                    }
+                );
+                for (id, reason) in plan.blocked() {
+                    println!("  blocked: {id}: {reason}");
+                }
+            }
+            if plan.blocked().is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        PluginAction::Load => {
+            let rt = match tokio::runtime::Runtime::new() {
+                Ok(rt) => rt,
+                Err(error) => {
+                    eprintln!("error: could not create tokio runtime: {error}");
+                    return ExitCode::from(2);
+                }
+            };
+            rt.block_on(async {
+                struct NoopHost;
+                impl wshort_runtime::HostDispatcher for NoopHost {
+                    fn call(
+                        &self,
+                        _plugin: wshort_runtime::PluginId,
+                        _permissions: wshort_runtime::PermissionSet,
+                        _method: wshort_runtime::HostMethod,
+                        _params: serde_json::Value,
+                    ) -> wshort_runtime::HostFuture {
+                        Box::pin(async { Ok(serde_json::Value::Null) })
+                    }
+                }
+                let runtime = wshort_runtime::RuntimeHandle::new(
+                    wshort_runtime::RuntimeConfig::new(std::sync::Arc::new(NoopHost)),
+                );
+                let report = match wshort_runtime::load_directory(&runtime, &plugins_dir, &host, &limits).await {
+                    Ok(r) => r,
+                    Err(error) => {
+                        eprintln!("plugin load failed: {error} [{}]", error.code());
+                        let _ = runtime.shutdown().await;
+                        return ExitCode::from(2);
+                    }
+                };
+                let mut has_error = false;
+                for p in &report.plugins {
+                    let status = if p.quarantined { "quarantined" } else { p.state.as_str() };
+                    if json {
+                        // printed below
+                    } else {
+                        println!("{status:12} {}", p.id);
+                        if let Some(err) = &p.error {
+                            println!("             {} [{}]", err, err.code());
+                        }
+                    }
+                    if p.error.is_some() || p.blocked.is_some() {
+                        has_error = true;
+                    }
+                }
+                if json {
+                    let out = serde_json::json!({
+                        "pluginsDir": plugins_dir.display().to_string(),
+                        "plugins": report.plugins.iter().map(|p| serde_json::json!({
+                            "id": p.id,
+                            "state": p.state.as_str(),
+                            "quarantined": p.quarantined,
+                            "error": p.error.as_ref().map(|e| serde_json::json!({"code": e.code(), "message": e.to_string()})),
+                        })).collect::<Vec<_>>(),
+                    });
+                    if let Ok(text) = serde_json::to_string_pretty(&out) {
+                        println!("{text}");
+                    }
+                }
+                let _ = runtime.shutdown().await;
+                if has_error { ExitCode::from(1) } else { ExitCode::SUCCESS }
+            })
+        }
+    }
+}
+
 fn run(cli: Cli) -> ExitCode {
     let config_path = cli.config.clone().unwrap_or_else(paths::config_path);
+
+    if let Some(action) = cli.plugin {
+        return run_plugin(action, &config_path, cli.json);
+    }
 
     if cli.doctor {
         let report = doctor::run(config_path);

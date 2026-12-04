@@ -24,6 +24,7 @@ pub struct PluginLoadReport {
     pub handle: Option<PluginHandle>,
     pub error: Option<WShortError>,
     pub blocked: Option<BlockReason>,
+    pub quarantined: bool,
 }
 
 /// Outcome of loading a plugin directory.
@@ -91,6 +92,7 @@ pub async fn load_directory(
                 handle: None,
                 error: None,
                 blocked: Some(reason),
+                quarantined: false,
             });
         }
     }
@@ -137,16 +139,35 @@ async fn load_one(runtime: &RuntimeHandle, plugin: &DiscoveredPlugin) -> PluginL
             handle: Some(handle),
             error: None,
             blocked: None,
+            quarantined: false,
         },
         Err(error) => {
-            let failed_state = if lifecycle.state() == PluginState::Loaded
+            let quarantined = matches!(error, WShortError::PluginQuarantined { .. })
+                || runtime.is_policy_quarantined(&PluginId::new(id.clone()));
+            if quarantined {
+                if lifecycle.state() == PluginState::Loaded
+                    || lifecycle.state() == PluginState::Initialized
+                {
+                    let _ =
+                        lifecycle.transition(PluginState::Failed, format!("load failed: {error}"));
+                }
+                if lifecycle.state().can_transition_to(PluginState::Disabled) {
+                    let _ =
+                        lifecycle.transition(PluginState::Disabled, "quarantined by strike policy");
+                } else if lifecycle.state() != PluginState::Failed
+                    && lifecycle.state() != PluginState::Disabled
+                {
+                    let _ = lifecycle
+                        .transition(PluginState::Rejected, format!("load failed: {error}"));
+                }
+            } else if lifecycle.state() == PluginState::Loaded
                 || lifecycle.state() == PluginState::Initialized
             {
-                PluginState::Failed
+                let _ = lifecycle.transition(PluginState::Failed, format!("load failed: {error}"));
             } else {
-                PluginState::Rejected
-            };
-            let _ = lifecycle.transition(failed_state, format!("load failed: {error}"));
+                let _ =
+                    lifecycle.transition(PluginState::Rejected, format!("load failed: {error}"));
+            }
             PluginLoadReport {
                 id,
                 state: lifecycle.state(),
@@ -154,6 +175,7 @@ async fn load_one(runtime: &RuntimeHandle, plugin: &DiscoveredPlugin) -> PluginL
                 handle: None,
                 error: Some(error),
                 blocked: None,
+                quarantined,
             }
         }
     }
@@ -341,6 +363,124 @@ mod tests {
         assert_eq!(bad.state, PluginState::Failed, "error: {:?}", bad.error);
         assert!(bad.error.is_some());
         assert!(bad.handle.is_none());
+
+        let _ = runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn activation_timeout_fails_plugin_ws1106() {
+        let temp = TempDir::new().unwrap();
+        write_plugin(
+            temp.path(),
+            "hang",
+            &manifest("@a/hang", json!({})),
+            "export function onActivate() { while (true) {} }",
+        );
+
+        let mut config = crate::RuntimeConfig::new(Arc::new(TestHost));
+        config.default_limits.init_timeout = std::time::Duration::from_secs(5);
+        config.default_limits.activation_timeout = std::time::Duration::from_millis(200);
+        config.default_limits.command_timeout = std::time::Duration::from_secs(1);
+        let runtime = RuntimeHandle::new(config);
+
+        let report = load_directory(
+            &runtime,
+            temp.path(),
+            &host_versions(),
+            &DiscoveryLimits::default(),
+        )
+        .await
+        .unwrap();
+
+        let hang = report.plugins.iter().find(|p| p.id == "@a/hang").unwrap();
+        assert_eq!(hang.state, PluginState::Failed, "error: {:?}", hang.error);
+        assert!(hang.error.is_some());
+        assert!(hang.handle.is_none());
+
+        let _ = runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn strike_policy_quarantines_after_three_faults_ws1107() {
+        let temp = TempDir::new().unwrap();
+        write_plugin(
+            temp.path(),
+            "bad",
+            &manifest("@a/bad", json!({})),
+            "export function onActivate() { throw new Error('boom'); }",
+        );
+
+        let mut config = crate::RuntimeConfig::new(Arc::new(TestHost));
+        config.default_limits.init_timeout = std::time::Duration::from_secs(5);
+        config.default_limits.activation_timeout = std::time::Duration::from_secs(2);
+        config.default_limits.command_timeout = std::time::Duration::from_secs(2);
+        config.strike_policy = Arc::new(std::sync::Mutex::new(wshort_plugin::StrikePolicy::new(
+            3,
+            std::time::Duration::from_secs(600),
+        )));
+        let runtime = RuntimeHandle::new(config);
+        let plugin = discover(temp.path(), &host_versions(), &DiscoveryLimits::default())
+            .unwrap()
+            .remove(0);
+
+        for attempt in 1..=3 {
+            let report = load_one(&runtime, &plugin).await;
+            assert!(report.error.is_some(), "attempt {attempt} should fail");
+            if attempt < 3 {
+                assert!(
+                    !report.quarantined,
+                    "attempt {attempt} should not quarantine"
+                );
+            }
+        }
+
+        let quarantined = load_one(&runtime, &plugin).await;
+        assert!(quarantined.quarantined, "error: {:?}", quarantined.error);
+        assert!(matches!(
+            quarantined.error,
+            Some(WShortError::PluginQuarantined { .. })
+        ));
+
+        let _ = runtime.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn command_faults_quarantine_plugin_ws1107() {
+        let temp = TempDir::new().unwrap();
+        write_plugin(
+            temp.path(),
+            "boom",
+            &manifest("@a/boom", json!({})),
+            "export function onActivate() {} export function boom() { throw new Error('boom'); }",
+        );
+
+        let mut config = crate::RuntimeConfig::new(Arc::new(TestHost));
+        config.default_limits.init_timeout = std::time::Duration::from_secs(5);
+        config.default_limits.activation_timeout = std::time::Duration::from_secs(2);
+        config.default_limits.command_timeout = std::time::Duration::from_secs(2);
+        config.strike_policy = Arc::new(std::sync::Mutex::new(wshort_plugin::StrikePolicy::new(
+            3,
+            std::time::Duration::from_secs(600),
+        )));
+        let runtime = RuntimeHandle::new(config);
+        let plugin = discover(temp.path(), &host_versions(), &DiscoveryLimits::default())
+            .unwrap()
+            .remove(0);
+        let report = load_one(&runtime, &plugin).await;
+        assert_eq!(
+            report.state,
+            PluginState::Active,
+            "error: {:?}",
+            report.error
+        );
+        let handle = report.handle.expect("handle");
+
+        for _ in 0..3 {
+            let err = handle.call("boom", json!({})).await.unwrap_err();
+            assert!(err.counts_toward_plugin_strike(), "err: {err}");
+        }
+
+        assert!(runtime.is_policy_quarantined(&PluginId::new("@a/boom")));
 
         let _ = runtime.shutdown().await;
     }

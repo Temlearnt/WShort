@@ -689,12 +689,39 @@ fn run_plugin_thread(
             id.clone(),
             limits.clone(),
             plugin_context,
+            Arc::clone(&config),
         )
         .await;
 
         let _ = loop_result;
         Ok(())
     })
+}
+
+fn record_plugin_fault(config: &RuntimeConfig, plugin: &PluginId, error: &WShortError) -> bool {
+    if !error.counts_toward_plugin_strike() {
+        return config
+            .strike_policy
+            .lock()
+            .map(|policy| policy.is_quarantined(plugin.as_str()))
+            .unwrap_or(true);
+    }
+    let outcome = config
+        .strike_policy
+        .lock()
+        .map(|mut policy| policy.record(plugin.as_str(), std::time::Instant::now()))
+        .unwrap_or(wshort_plugin::StrikeOutcome {
+            strikes_in_window: 0,
+            quarantined: true,
+        });
+    if outcome.quarantined {
+        tracing::warn!(
+            plugin = %plugin,
+            strikes = outcome.strikes_in_window,
+            "plugin quarantined by strike policy"
+        );
+    }
+    outcome.quarantined
 }
 
 async fn command_loop(
@@ -706,6 +733,7 @@ async fn command_loop(
     id: PluginId,
     limits: RuntimeLimits,
     plugin_context: PluginContext,
+    config: Arc<RuntimeConfig>,
 ) -> Result<(), WShortError> {
     let mut cancel = state.cancel_receiver();
     let mut generation = 1_u64;
@@ -729,12 +757,15 @@ async fn command_loop(
                     Command::Eval { code, reply } => {
                         generation += 1;
                         if !state.arm_watchdog() {
-                            let _ = reply.send(Err(terminated(&state.id(), TerminationReason::Timeout)));
+                            let err = terminated(&state.id(), TerminationReason::Timeout);
+                            let _ = record_plugin_fault(&config, &id, &err);
+                            let _ = reply.send(Err(err));
                             break;
                         }
                         if !watchdog.arm(generation, limits.command_timeout) {
                             state.disarm_watchdog();
-                            let _ = reply.send(Err(init_failed("arm watchdog", "watchdog channel closed")));
+                            let err = init_failed("arm watchdog", "watchdog channel closed");
+                            let _ = reply.send(Err(err));
                             break;
                         }
 
@@ -747,20 +778,34 @@ async fn command_loop(
                         watchdog.disarm(generation);
 
                         if !disarmed || state.is_terminated() {
-                            let _ = reply.send(Err(terminated_error(&state, &id)));
+                            let err = terminated_error(&state, &id);
+                            let _ = record_plugin_fault(&config, &id, &err);
+                            let _ = reply.send(Err(err));
                             break;
                         }
+                        let quarantined = if let Err(ref err) = result {
+                            record_plugin_fault(&config, &id, err)
+                        } else {
+                            false
+                        };
                         let _ = reply.send(result);
+                        if quarantined {
+                            state.terminate(TerminationReason::HostRequest);
+                            break;
+                        }
                     }
                     Command::Call { method, params, reply } => {
                         generation += 1;
                         if !state.arm_watchdog() {
-                            let _ = reply.send(Err(terminated(&state.id(), TerminationReason::Timeout)));
+                            let err = terminated(&state.id(), TerminationReason::Timeout);
+                            let _ = record_plugin_fault(&config, &id, &err);
+                            let _ = reply.send(Err(err));
                             break;
                         }
                         if !watchdog.arm(generation, limits.command_timeout) {
                             state.disarm_watchdog();
-                            let _ = reply.send(Err(init_failed("arm watchdog", "watchdog channel closed")));
+                            let err = init_failed("arm watchdog", "watchdog channel closed");
+                            let _ = reply.send(Err(err));
                             break;
                         }
 
@@ -773,10 +818,21 @@ async fn command_loop(
                         watchdog.disarm(generation);
 
                         if !disarmed || state.is_terminated() {
-                            let _ = reply.send(Err(terminated_error(&state, &id)));
+                            let err = terminated_error(&state, &id);
+                            let _ = record_plugin_fault(&config, &id, &err);
+                            let _ = reply.send(Err(err));
                             break;
                         }
+                        let quarantined = if let Err(ref err) = result {
+                            record_plugin_fault(&config, &id, err)
+                        } else {
+                            false
+                        };
                         let _ = reply.send(result);
+                        if quarantined {
+                            state.terminate(TerminationReason::HostRequest);
+                            break;
+                        }
                     }
                 }
             }

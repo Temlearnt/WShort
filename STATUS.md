@@ -22,7 +22,8 @@ machine (macOS), `[LIMIT]` known limitation.
 | Composition root: ordered start, reverse shutdown, rollback | `[REAL]` | 4 tests including failure rollback |
 | `wshort-core` use cases: typed `document.*`, capability/permission gates, timeout, per-principal idempotency | `[REAL]` | 22 unit + 21 integration tests with an in-process test double in `tests/support` |
 | Plugin discovery, strict manifest validation, dependency graph, lifecycle FSM | `[REAL]` | 26 unit + 4 integration tests over real temp directories; symlink, size, and path-escape cases covered |
-| Plugin host wiring: discover/plan/load into runtime with lifecycle transitions | `[REAL]` | 4 runtime host tests (real deno_core + temp dirs); doctor reports discover/plan |
+| Plugin host wiring: discover/plan/load into runtime with lifecycle transitions | `[REAL]` | 6 runtime host tests (real deno_core + temp dirs); doctor reports discover/plan |
+| Plugin strike/quarantine WS-1106/WS-1107 | `[REAL]` | Activation timeout 3s + strike policy (3 strikes/10 min) with quarantine; command fault strike test |
 | Word adapter through `WordPort` | `[WINDOWS]` | `wshort-word-com` belum dibuat; real COM path is M6 |
 | Safe mode (`--safe-mode`) | `[REAL]` | ignores user config, verified end-to-end with a broken config |
 | `wshort doctor` (human + JSON, exit 0/1/2) | `[REAL]` | 4 tests; verified against missing/valid/broken config |
