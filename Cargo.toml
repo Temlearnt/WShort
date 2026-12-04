@@ -8,6 +8,7 @@ members = [
   "crates/wshort-config",
   "crates/wshort-plugin",
   "crates/wshort-runtime",
+  "crates/wshort-api",
   "crates/bench-check",
   "xtask",
 ]
