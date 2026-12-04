@@ -51,12 +51,13 @@ impl PluginState {
             ) | (
                 Self::Validated,
                 Self::Loaded | Self::Blocked | Self::Rejected | Self::Unloaded
-            ) | (Self::Loaded, Self::Initialized | Self::Unloaded)
-                | (
-                    Self::Initialized,
-                    Self::Active | Self::Failed | Self::Unloaded
-                )
-                | (Self::Active, Self::Disabled | Self::Failed | Self::Unloaded)
+            ) | (
+                Self::Loaded,
+                Self::Initialized | Self::Failed | Self::Unloaded
+            ) | (
+                Self::Initialized,
+                Self::Active | Self::Failed | Self::Unloaded
+            ) | (Self::Active, Self::Disabled | Self::Failed | Self::Unloaded)
                 | (Self::Disabled, Self::Loaded | Self::Unloaded)
                 | (Self::Failed, Self::Disabled | Self::Unloaded)
                 | (Self::Blocked, Self::Validated | Self::Unloaded)

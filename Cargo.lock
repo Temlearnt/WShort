@@ -3169,6 +3169,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "wshort-app"
 version = "0.1.0"
 dependencies = [
+ "semver",
  "serde",
  "serde_json",
  "tempfile",
@@ -3176,6 +3177,7 @@ dependencies = [
  "tracing-subscriber",
  "wshort-config",
  "wshort-domain",
+ "wshort-plugin",
  "wshort-shortcut",
 ]
 
@@ -3234,6 +3236,7 @@ dependencies = [
  "deno_core",
  "dunce",
  "libc",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",
@@ -3242,6 +3245,7 @@ dependencies = [
  "tracing",
  "windows-sys 0.61.2",
  "wshort-domain",
+ "wshort-plugin",
 ]
 
 [[package]]

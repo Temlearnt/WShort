@@ -46,6 +46,22 @@ wshort/
 3. Tidak ada logika bisnis di komponen React; semua lewat SDK.
 4. Semua string UI lewat catalog i18n.
 
+## Branch & alur promosi
+
+Model 3 stage:
+
+| Branch | Peran | PR target | Catatan |
+|---|---|---|---|
+| `development` | Integrasi harian | feature/fix branch -> `development` | Default untuk kerja aktif; CI wajib hijau |
+| `staging` | Pra-rilis / verifikasi | `development` -> `staging` | Tempat regresi, uji rilis, dan stabilisasi |
+| `production` | Rilis stabil | `staging` -> `production` | Hanya menerima promosi yang sudah lolos staging; tag rilis dibuat dari sini |
+
+Aturan:
+- Jangan commit langsung ke `production` atau `staging` kecuali hotfix darurat yang disetujui; hotfix harus di-backport ke `development`.
+- Feature branch dibuat dari `development`, diberi nama singkat `feat/...`, `fix/...`, `chore/...`.
+- Hapus branch feature setelah merge.
+- `main` adalah branch lama; `production` adalah branch rilis kanonik.
+
 ## Commit & PR
 
 - Format: `type(scope): ringkasan` (`feat`, `fix`, `refactor`, `test`, `docs`, `perf`, `chore`).

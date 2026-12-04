@@ -149,14 +149,51 @@ pub fn run(config_path: PathBuf) -> DoctorReport {
     });
 
     let plugins_dir = data_dir.join("plugins");
-    let plugin_count = std::fs::read_dir(&plugins_dir)
-        .map(|read| read.flatten().filter(|e| e.path().is_dir()).count())
-        .unwrap_or(0);
-    checks.push(check(
-        "plugins.dir",
-        Status::Ok,
-        format!("{plugin_count} plugin(s) in {}", plugins_dir.display()),
-    ));
+    let host = wshort_plugin::HostVersions::new(
+        semver::Version::parse("1.0.0").unwrap_or_else(|_| semver::Version::new(1, 0, 0)),
+        semver::Version::parse(env!("CARGO_PKG_VERSION"))
+            .unwrap_or_else(|_| semver::Version::new(0, 0, 0)),
+    );
+    match wshort_plugin::discover(
+        &plugins_dir,
+        &host,
+        &wshort_plugin::DiscoveryLimits::default(),
+    ) {
+        Ok(plugins) => {
+            checks.push(check(
+                "plugins.dir",
+                Status::Ok,
+                format!("{} plugin(s) in {}", plugins.len(), plugins_dir.display()),
+            ));
+            match wshort_plugin::plan_discovered(&plugins) {
+                Ok(plan) => {
+                    let detail = format!(
+                        "{} loadable, {} blocked",
+                        plan.order().len(),
+                        plan.blocked().len()
+                    );
+                    let status = if plan.blocked().is_empty() {
+                        Status::Ok
+                    } else {
+                        Status::Warn
+                    };
+                    checks.push(check("plugins.plan", status, detail));
+                }
+                Err(error) => checks.push(check(
+                    "plugins.plan",
+                    Status::Fail,
+                    format!("{} [{}]", error, error.code()),
+                )),
+            }
+        }
+        Err(error) => {
+            checks.push(check(
+                "plugins.dir",
+                Status::Fail,
+                format!("{} [{}]", error, error.code()),
+            ));
+        }
+    }
 
     checks.push(check(
         "platform",
