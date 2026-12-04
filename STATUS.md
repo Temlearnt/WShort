@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-03. Evidence labels: `[REAL]` implemented and covered by tests,
+Last updated: 2026-12-04. Evidence labels: `[REAL]` implemented and covered by tests,
 `[STUB]` compiles but does nothing, `[DOC]` design only, `[WINDOWS]` cannot run on this
 machine (macOS), `[LIMIT]` known limitation.
 
@@ -8,7 +8,7 @@ machine (macOS), `[LIMIT]` known limitation.
 
 | Area | State | Evidence |
 |---|---|---|
-| Workspace: 8 crates + xtask | `[REAL]` | `cargo test --workspace`, `cargo check --workspace --all-targets` |
+| Workspace: 9 crates + xtask | `[REAL]` | `cargo test --workspace`, `cargo check --workspace --all-targets` |
 | Error taxonomy with stable `WSH-*` codes | `[REAL]` | 9 tests in `wshort-domain` (codes unique, shape, retryability) |
 | Chord parsing/formatting (Ctrl/Alt/Shift/Win/AltGr, named keys, F-keys, numpad) | `[REAL]` | 14 tests in `wshort-shortcut` |
 | Shortcut index: priority resolution, duplicate detection | `[REAL]` | 4 tests in `wshort-shortcut` |
@@ -24,6 +24,7 @@ machine (macOS), `[LIMIT]` known limitation.
 | Plugin discovery, strict manifest validation, dependency graph, lifecycle FSM | `[REAL]` | 26 unit + 4 integration tests over real temp directories; symlink, size, and path-escape cases covered |
 | Plugin host wiring: discover/plan/load into runtime with lifecycle transitions | `[REAL]` | 6 runtime host tests (real deno_core + temp dirs); doctor reports discover/plan |
 | Plugin strike/quarantine WS-1106/WS-1107 | `[REAL]` | Activation timeout 3s + strike policy (3 strikes/10 min) with quarantine; command fault strike test |
+| Local loopback JSON-RPC API (`wshort-api`) | `[REAL]` | 28 unit + 12 integration tests: auth/pairing, Host/Origin, payload/rate limits, batch reject, protocol mismatch, dispatch to core, idempotency replay. App runs with `UnavailableWordPort` until Word adapter exists |
 | Word adapter through `WordPort` | `[WINDOWS]` | `wshort-word-com` belum dibuat; real COM path is M6 |
 | Safe mode (`--safe-mode`) | `[REAL]` | ignores user config, verified end-to-end with a broken config |
 | `wshort doctor` (human + JSON, exit 0/1/2) | `[REAL]` | 4 tests; verified against missing/valid/broken config |
@@ -50,7 +51,7 @@ Library crates deny `unwrap_used`, `expect_used`, and `panic`. There is no mock 
 | Word COM adapter | `[WINDOWS]` | needs Windows + desktop Word (M6); `doctor` reports `skip` |
 | Plugin signature, multi-version resolution, strike/quarantine | `[DOC]` | M11 lanjutan; discovery/graph/FSM sudah ada |
 | `WH_KEYBOARD_LL` hook + context gate | `[WINDOWS]` | needs Windows (M6) |
-| JSON-RPC bridge, local API server | `[DOC]` | M3 |
+| JSON-RPC WebSocket/events, TLS add-in, public HTTPS API | `[DOC]` | M3 lanjutan; loopback HTTP `/rpc,/health,/pair` sudah `[REAL]` |
 | Office.js add-in | `[DOC]` | M7 |
 | SQLite cache | `[DOC]` | M9; config is the only persistence needed today |
 | Live config reload | `[LIMIT]` | watcher detects and logs changes; applying them is M5. The log line says so explicitly |

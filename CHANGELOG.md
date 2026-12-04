@@ -7,6 +7,13 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 
 ### Added
 
+- `wshort-api` loopback JSON-RPC surface (Opsi A, axum): `POST /rpc`, `GET /health`,
+  `POST /pair` pada `127.0.0.1`, Bearer token 32-byte CSPRNG per sesi (TTL config),
+  pairing kode 6 digit (TTL 120s, 5 percobaan, lockout 60s), Host/Origin validation,
+  payload 1 MiB, rate limit 20 req/s burst 40/token. Dispatch `initialize`,
+  `system.ping`, `context.get`, `command.list`, `command.execute`, dan `document.*`
+  ke `wshort-core`; batch ditolak `-32600`. `wshort-app` menulis `runtime.json`
+  (pid/port/version, 0600) dan menyediakan `wshort api serve`.
 - `wshort-core` use-case slice: `WordPort`/`Clock` ports, typed
   `document.*` method table, permission and capability gates, request timeout,
   and a per-principal idempotency table. Mutations require a client-supplied
