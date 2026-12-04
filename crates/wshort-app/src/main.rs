@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod api;
 mod doctor;
 mod lifecycle;
 mod logging;
@@ -15,13 +16,14 @@ use std::io::BufRead;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use lifecycle::{App, ConfigService, WatcherService};
+use lifecycle::{App, ConfigService, Service, WatcherService};
 
 const USAGE: &str = "\
 wshort — keyboard-first formatting for Microsoft Word
 
 USAGE:
     wshort [OPTIONS]
+    wshort api serve [OPTIONS]
     wshort plugin <list|check|load> [OPTIONS]
 
 OPTIONS:
@@ -32,6 +34,9 @@ OPTIONS:
     --watch               Keep running and watch the config file until Enter
     -V, --version         Print version
     -h, --help            Print this help
+
+API COMMANDS:
+    api serve             Start local loopback API (uses config api settings)
 
 PLUGIN COMMANDS:
     plugin list           Discover plugins and print manifest summary
@@ -51,6 +56,11 @@ enum PluginAction {
     Load,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ApiAction {
+    Serve,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Cli {
     doctor: bool,
@@ -61,23 +71,35 @@ struct Cli {
     help: bool,
     config: Option<PathBuf>,
     plugin: Option<PluginAction>,
+    api: Option<ApiAction>,
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut cli = Cli::default();
     let mut iter = args.into_iter().peekable();
 
-    if matches!(iter.peek().map(String::as_str), Some("plugin")) {
-        iter.next();
-        let action = iter
-            .next()
-            .ok_or("plugin requires an action: list, check, or load")?;
-        cli.plugin = Some(match action.as_str() {
-            "list" => PluginAction::List,
-            "check" => PluginAction::Check,
-            "load" => PluginAction::Load,
-            other => return Err(format!("unknown plugin action '{other}'")),
-        });
+    match iter.peek().map(String::as_str) {
+        Some("plugin") => {
+            iter.next();
+            let action = iter
+                .next()
+                .ok_or("plugin requires an action: list, check, or load")?;
+            cli.plugin = Some(match action.as_str() {
+                "list" => PluginAction::List,
+                "check" => PluginAction::Check,
+                "load" => PluginAction::Load,
+                other => return Err(format!("unknown plugin action '{other}'")),
+            });
+        }
+        Some("api") => {
+            iter.next();
+            let action = iter.next().ok_or("api requires an action: serve")?;
+            cli.api = Some(match action.as_str() {
+                "serve" => ApiAction::Serve,
+                other => return Err(format!("unknown api action '{other}'")),
+            });
+        }
+        _ => {}
     }
 
     while let Some(arg) = iter.next() {
@@ -142,6 +164,36 @@ fn plugin_host_versions() -> wshort_plugin::HostVersions {
     )
 }
 
+fn run_api_serve(config_path: &std::path::Path, safe_mode: bool) -> ExitCode {
+    let store = wshort_config::ConfigStore::new(config_path);
+    let inspected = store.inspect();
+    let mut config = if safe_mode {
+        wshort_config::Config::default()
+    } else {
+        inspected.config.clone().unwrap_or_default()
+    };
+    config.api.enabled = true;
+
+    let log_dir = paths::log_dir();
+    let logging_cfg = config.logging.clone();
+    if let Err(error) = logging::init(&log_dir, &logging_cfg) {
+        eprintln!("warning: file logging disabled ({error}); continuing with stderr only");
+    }
+
+    let mut service = api::ApiService::from_config(config_path, &config);
+    if let Err(error) = service.start() {
+        let info = error.info();
+        eprintln!("wshort api: {error} [{}]", info.code);
+        eprintln!("trace id: {}", info.trace_id);
+        return ExitCode::from(2);
+    }
+    let port = service.local_port().unwrap_or(config.api.port);
+    println!("wshort api serving on 127.0.0.1:{port} - press Enter to stop");
+    let mut line = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut line);
+    service.stop();
+    ExitCode::SUCCESS
+}
 fn run_plugin(action: PluginAction, config_path: &std::path::Path, json: bool) -> ExitCode {
     let plugins_dir = config_path
         .parent()
@@ -283,6 +335,10 @@ fn run(cli: Cli) -> ExitCode {
         return run_plugin(action, &config_path, cli.json);
     }
 
+    if let Some(ApiAction::Serve) = cli.api {
+        return run_api_serve(&config_path, cli.safe_mode);
+    }
+
     if cli.doctor {
         let report = doctor::run(config_path);
         if cli.json {
@@ -322,6 +378,16 @@ fn run(cli: Cli) -> ExitCode {
     let config_handle = config_service.handle();
     app.register(Box::new(config_service));
     app.register(Box::new(WatcherService::new(config_path.clone())));
+
+    let api_config = if cli.safe_mode {
+        wshort_config::Config::default()
+    } else {
+        inspected.config.clone().unwrap_or_default()
+    };
+    app.register(Box::new(api::ApiService::from_config(
+        &config_path,
+        &api_config,
+    )));
 
     if let Err(error) = app.start() {
         let info = error.info();
