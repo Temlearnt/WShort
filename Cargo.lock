@@ -3173,11 +3173,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
  "tracing",
  "tracing-subscriber",
  "wshort-config",
  "wshort-domain",
  "wshort-plugin",
+ "wshort-runtime",
  "wshort-shortcut",
 ]
 
