@@ -12,11 +12,13 @@ path = "src/main.rs"
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
+semver = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-wshort-domain = { path = "../wshort-domain" }
-wshort-shortcut = { path = "../wshort-shortcut" }
 wshort-config = { path = "../wshort-config" }
+wshort-domain = { path = "../wshort-domain" }
+wshort-plugin = { path = "../wshort-plugin" }
+wshort-shortcut = { path = "../wshort-shortcut" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

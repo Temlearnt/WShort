@@ -19,6 +19,10 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
   level dengan penolakan symlink dan batas 20 MiB/512 plugin, dependency graph
   deterministik (blocked vs cycle), dan lifecycle FSM dengan transisi ilegal
   yang fail closed.
+- `wshort-runtime` host wiring: `load_directory` melakukan discover/plan/load ke
+  `RuntimeHandle` dengan transisi lifecycle, konversi permission domain ke host-op
+  grant, dan laporan per-plugin (blocked/failed/active). `wshort doctor` melapor
+  discover+plan plugin nyata.
 - New stable errors `WSH-SYS-0803` (invalid params), `0804` (unknown method),
   and `0805` (capability unavailable).
 - ADR-0020 records the port, async, registry, and idempotency decisions and
@@ -69,6 +73,8 @@ Perubahan penting WShort dicatat di sini. Format Git tag dan aturan versi ada di
 - Nama wire `Permission` dan `Capability` di `wshort-domain` memakai titik
   (`document.read`, `document.readContext`) agar cocok dengan tabel method,
   manifest, dan `API_SPECIFICATION.md`; sebelumnya camelCase.
+- Domain `Permission` menambah `plugin.state` (wire) untuk gate host-op
+  `plugin.state.*`; lifecycle FSM mengizinkan `Loaded -> Failed`.
 - Engine crate kini vendored sebagai package `wshort-v8`; `deno_v8` di-fork ke
   `vendor/deno-v8` agar seluruh graph memakai `wshort-v8`, bukan package `v8`.
 - `WSH-RT-0506` kini berarti `PluginQuarantined`; `OutstandingHostOps` memakai

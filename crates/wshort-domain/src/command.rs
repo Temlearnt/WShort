@@ -24,6 +24,8 @@ pub enum Permission {
     Settings,
     #[serde(rename = "plugin.manage")]
     PluginManage,
+    #[serde(rename = "plugin.state")]
+    PluginState,
 }
 
 impl Permission {
@@ -36,16 +38,18 @@ impl Permission {
             Self::DocumentStructure => "document.structure",
             Self::Settings => "settings",
             Self::PluginManage => "plugin.manage",
+            Self::PluginState => "plugin.state",
         }
     }
 
     /// Every permission, in contract order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::DocumentRead,
         Self::DocumentWrite,
         Self::DocumentStructure,
         Self::Settings,
         Self::PluginManage,
+        Self::PluginState,
     ];
 }
 

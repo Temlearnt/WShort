@@ -10,6 +10,7 @@ mod cache;
 mod context;
 mod error;
 mod ext;
+mod host;
 mod loader;
 mod ops;
 #[allow(unsafe_code)]
@@ -22,6 +23,9 @@ mod watchdog;
 pub use context::{
     HostDispatcher, HostFuture, HostMethod, HostMethodDescriptor, HostPermission, HostTaskTracker,
     PermissionSet, PluginContext, PluginId, PluginPhase, PluginStateQuota, HOST_METHODS,
+};
+pub use host::{
+    host_permissions, load_directory, spec_from_discovered, LoadDirectoryReport, PluginLoadReport,
 };
 pub use plugin::PluginHandle;
 pub use plugin::TerminationReason;
