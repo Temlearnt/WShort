@@ -102,18 +102,8 @@ pub fn parse_request(body: &[u8]) -> Result<Request, ErrorObject> {
         return Err(ErrorObject::new(-32600, "Invalid Request", None));
     }
 
-    let request: Request = serde_json::from_value(value).map_err(|err| {
-        // Distinguish missing/wrong fields as InvalidRequest vs params; keep simple.
-        let msg = err.to_string();
-        if msg.contains("unknown field")
-            || msg.contains("missing field")
-            || msg.contains("invalid type")
-        {
-            ErrorObject::new(-32600, format!("Invalid Request: {msg}"), None)
-        } else {
-            ErrorObject::new(-32600, format!("Invalid Request: {msg}"), None)
-        }
-    })?;
+    let request: Request = serde_json::from_value(value)
+        .map_err(|err| ErrorObject::new(-32600, format!("Invalid Request: {}", err), None))?;
 
     if request.jsonrpc != JSONRPC_VERSION {
         return Err(ErrorObject::new(
@@ -127,6 +117,7 @@ pub fn parse_request(body: &[u8]) -> Result<Request, ErrorObject> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use serde_json::json;

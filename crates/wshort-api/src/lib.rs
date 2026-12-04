@@ -8,5 +8,9 @@
 pub mod auth;
 pub mod errors;
 pub mod limits;
+pub mod methods;
 pub mod rpc;
+pub mod server;
 pub mod version;
+
+pub use server::ApiServer;

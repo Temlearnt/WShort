@@ -69,6 +69,7 @@ pub fn payload_too_large(content_length: Option<u64>, body_len: usize) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use std::time::Duration;

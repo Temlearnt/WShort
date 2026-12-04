@@ -92,6 +92,7 @@ pub fn unsupported_protocol(message: impl Into<String>) -> ErrorObject {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use wshort_domain::WShortError;
